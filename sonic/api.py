@@ -320,11 +320,18 @@ def project_question_answer(query, project, project_id, actor, db, records, tran
     if query == "planning_detail":
         return speak_work_recommendation(project, project_id, actor, db, records, transcript, conditional=True)
     if query == "documents":
-        return say("roadmap", query, len(roadmap(project_id, actor, db)["documents"]))
+        documents = roadmap(project_id, actor, db)["documents"]
+        summary = question_reply(actor.language, query, len(documents))
+        names = ", ".join(document["name"] for document in documents[:3])
+        return voice_answer(f"{summary} {names}".strip()[:500], "roadmap")
     if query in {"supplier_food", "supplier_items"}:
         category = "food" if query == "supplier_food" else "items"
         quotes = [row for row in active_rates(records, today) if row.data["category"] == category]
-        return say("food" if category == "food" else "purchases", query, len(quotes))
+        summary = question_reply(actor.language, query, len(quotes))
+        lines = ". ".join(f"{row.data['provider']}, {row.data['item']}, "
+                          f"{money_for_answer(row.data['unit_paise'], actor.language)} / {row.data['unit']}"
+                          for row in quotes[:3])
+        return voice_answer(f"{summary} {lines}".strip()[:500], "food" if category == "food" else "purchases")
     if query == "deliveries":
         return say("purchases", query, sum(row.kind == "record_arrival" for row in records))
     if query == "materials":

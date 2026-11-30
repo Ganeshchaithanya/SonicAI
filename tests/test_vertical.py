@@ -251,6 +251,12 @@ class VerticalSlice(unittest.TestCase):
                       "amount_paise": 134500, "external_reference": "QUESTION-BANK-001"})
         self.assertIn("1 thousand 345 rupees", ask(direct)["reply"])
         self.assertEqual(ask(direct)["intents"][0]["data"], {"screen": "budget"})
+        self.command(root, "owner", "record_provider_rate", {"category": "items", "provider": "Site Supply",
+                      "item": "Cement", "unit": "bag", "unit_paise": 42000, "quote_reference": "Q-42",
+                      "valid_through": datetime.now(SITE_ZONE).date().isoformat()})
+        quote = ask("Which material suppliers have active quotes?")
+        self.assertEqual(quote["intents"][0]["data"], {"screen": "purchases"})
+        self.assertIn("Site Supply, Cement, 420 rupees", quote["reply"])
         self.assertEqual(ask(direct, "worker")["intents"], [])
         self.assertEqual(ask("How many workers are on site right now and what is left in our project budget?")["intents"], [])
         self.assertEqual(ask("Hey Sonic, SOS, someone is unresponsive", "worker")["intents"][0]["data"], {
