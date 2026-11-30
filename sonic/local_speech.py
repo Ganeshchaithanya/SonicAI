@@ -17,7 +17,12 @@ recent_audio = deque()
 
 def model_path():
     location = os.getenv("SONIC_WHISPER_MODEL")
-    return Path(location) if location and Path(location).is_file() else None
+    try:
+        if location and os.access(location, os.R_OK) and Path(location).is_file():
+            return Path(location)
+    except OSError:
+        pass
+    return None
 
 
 def microphone_pcm(audio, mime):
