@@ -54,6 +54,7 @@ def build_snapshot(request, records, context=None):
     return {
         "report_id": request.id,
         "confirmed_by": request.actor,
+        "confirmed_by_name": context.get("confirmed_by_name"),
         "confirmed_at": utc(request.created).isoformat(),
         "day": day,
         "project": context.get("project", {}),

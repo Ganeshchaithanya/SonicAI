@@ -375,6 +375,7 @@ def execute(db, project, actor, command):
         db.add(Report(event=record.id))
         db.add(ReportInput(event=record.id, context={
             "project": {"id": project.id, "name": project.name, "site": project.site, "budget_paise": project.budget_paise},
+            "confirmed_by_name": actor.name,
             "equipment": list(fleet.values()),
             "adaptive": adaptive,
             "project_status": status,
