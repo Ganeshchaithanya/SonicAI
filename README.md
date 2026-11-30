@@ -34,7 +34,7 @@ Try “Hey Sonic, open roadmap,” “leave current project,” “open project 
 
 To dictate with Wispr Flow, open the bottom-center voice control, focus **Transcript**, and use the Wispr desktop shortcut. **Run after dictation** runs the transcript once input pauses. Try **Press Budget** or **Read screen**. Open **Use voice in this form** to say **Set title to Site plan** or **Confirm** for the current form. These commands use the same controls and validation as touch. Local device speech can read screen headings and statuses. In Profile, **Spoken replies** can enable the configured speech service for replies and confirmations. Without an available device voice or configured provider, replies remain visible.
 
-Budget shows committed versus approved funding and a category chart using the same ledger totals as the rest of the app. Provider meals and equipment rental commitments are included. Full values are shown alongside the graphs.
+Budget shows committed versus approved funding and a category chart using the same ledger totals as the rest of the app. Provider meals and equipment rental commitments are included. Amounts use lakh and thousand wording in the selected language, including spoken budget replies. The ledger keeps exact paise values.
 
 The preview uses an [illustrative site photograph from Unsplash](https://unsplash.com/photos/construction-of-several-high-rise-buildings-is-underway-gROCANC38BU).
 

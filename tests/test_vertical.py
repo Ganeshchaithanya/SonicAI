@@ -151,7 +151,24 @@ class VerticalSlice(unittest.TestCase):
             self.assertEqual(reply["reply"], "No upcoming work is assigned.")
             budget = self.call("POST", root + "/voice/interpret", "owner",
                                body={"text": "How much budget is left?"}).json()
-            self.assertIn("100.00", budget["reply"])
+            self.assertEqual(budget["reply"], "Uncommitted budget: 100 rupees")
+            self.assertEqual(budget["intents"][0]["data"], {"screen": "budget", "balance_paise": 10000})
+
+    def test_budget_reply_uses_lakh_thousand_and_exact_paise(self):
+        root = "/projects/" + self.call("POST", "/projects", "owner", 201, {
+            "name": "Budget wording", "site": "Mysuru", "budget_paise": 250_000_000,
+        }).json()["id"]
+        self.call("PUT", root + "/members/" + self.users["engineer"][0], "owner", 204)
+        self.command(root, "owner", "record_site_expense", {
+            "category": "lunch", "amount_paise": 108450, "external_reference": "VOICE-BALANCE",
+        })
+        for role, screen in (("owner", "budget"), ("engineer", "overview")):
+            result = self.call("POST", root + "/voice/interpret", role,
+                               body={"text": "ಎಷ್ಟು ಬಜೆಟ್ ಉಳಿದಿದೆ?"}).json()
+            self.assertEqual(result["reply"], "Uncommitted budget: 24 lakh 98 thousand 915 rupees and 50 paise")
+            self.assertEqual(result["intents"], [{"kind": "navigate", "data": {
+                "screen": screen, "balance_paise": 249_891_550,
+            }}])
 
     def test_keyless_worker_questions_open_personal_answers(self):
         root = "/projects/" + self.call("POST", "/projects", "owner", 201, {

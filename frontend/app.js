@@ -203,11 +203,12 @@ function overview(){
   const d=state.payload;
   const assets=d.equipment||[];
   const ready=assets.filter(a=>!a.readiness_blocks.length).length;
-  const budgetPercent=d.budget_paise?Math.round(d.committed_paise*100/d.budget_paise):0;
+  const budgetRatio=d.budget_paise?d.committed_paise/d.budget_paise:0;
+  const budgetPercent=new Intl.NumberFormat(uiLanguage(),{style:'percent',maximumFractionDigits:2}).format(budgetRatio);
   const cards=[
     ['On-site workforce',d.crew_on_site,'Open shifts','people','workers'],
     ['Equipment ready',ready+' / '+assets.length,(assets.length-ready)+' assets restricted','tool','equipment'],
-    ['Budget committed',cash(d.committed_paise),budgetPercent+'% of '+cash(d.budget_paise),'money','budget'],
+    ['Budget committed',cash(d.committed_paise),tr('Approved budget')+' '+cash(d.budget_paise)+' · '+budgetPercent,'money','budget'],
     [d.pending_reviews===null?'Verified activities':'Awaiting review',d.pending_reviews??d.progress?.verified,d.pending_reviews===null?'Confirmed work records':'Across site workflows','plan','approvals']
   ];
   const engineer=state.me.role==='engineer';
@@ -1067,9 +1068,13 @@ function interpretVoice(text){
   return api(state.project?projectURL('/voice/interpret'):'/voice/interpret',{method:'POST',body:{text}});
 }
 async function openVoiceAnswer(intent,reply){
-  const {screen,day}=intent.data;
+  const {screen,day,balance_paise}=intent.data;
   if(day)state.scheduleDay=day;
-  const answer=screen==='help'?'First aid opened':reply||'Screen opened';
+  let answer=screen==='help'?'First aid opened':reply||'Screen opened';
+  if(Number.isSafeInteger(balance_paise)){
+    const heading=tr(balance_paise<0?'Over budget by':'Uncommitted budget');
+    answer=heading+' · '+money(Math.abs(balance_paise),uiLanguage(),{spoken:true});
+  }
   await go(screen,answer);
   success(answer);
 }

@@ -233,8 +233,9 @@ class ExtremeRun(StressRun):
             if target == "check_in":
                 valid = any(item["kind"] == target for item in intents)
             else:
-                valid = "9,000.00" in data.get("reply", "") and any(item["kind"] == "navigate" and
-                        item["data"].get("screen") == "budget" for item in intents)
+                valid = "9 thousand rupees" in data.get("reply", "") and any(
+                    item["kind"] == "navigate" and item["data"] == {"screen": "budget", "balance_paise": 900000}
+                    for item in intents)
             self.check(f"Transcript: {label}", response.status_code == 200 and valid,
                        {"http": response.status_code, "detail": data.get("detail")})
         response = self.voice(root, "worker", "I am not present")

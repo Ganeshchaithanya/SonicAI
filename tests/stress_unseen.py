@@ -86,7 +86,11 @@ class StressRun(VerticalSlice):
                 response = self.voice(root, role, phrase)
                 result = response.json()
                 kinds = [intent["kind"] for intent in result.get("intents", [])]
-                exact_balance = None if task != "budget query" else "7,023.46" in result.get("reply", "")
+                exact_balance = None
+                if task == "budget query":
+                    exact_balance = ("7 thousand 23 rupees and 46 paise" in result.get("reply", "")
+                                     and any(item["data"].get("balance_paise") == 702346
+                                             for item in result.get("intents", [])))
                 self.check(f"Voice {locale} {task}",
                            response.status_code == 200 and kinds == [kind] and exact_balance is not False,
                            {"http": response.status_code, "intents": kinds, "detail": result.get("detail"),

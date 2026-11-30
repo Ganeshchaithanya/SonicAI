@@ -30,7 +30,40 @@ export const icon=(name)=>'<svg class="icon" viewBox="0 0 24 24" fill="none" str
 export const navIcons={overview:'home',today:'calendar',attendance:'people',plans:'plan',equipment:'tool',purchases:'box',budget:'money',salary:'money',food:'food',overtime:'time',reports:'report',history:'history',settings:'gear',help:'help'}
 export const esc=(text)=>String(text??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]))
 export const words=(str)=>String(str??'').replaceAll('_',' ').replace(/^./,c=>c.toUpperCase())
-export const money=(amount,locale='en-IN')=>new Intl.NumberFormat(locale,{style:'currency',currency:'INR',minimumFractionDigits:0,maximumFractionDigits:2}).format(amount/100)
+const rupeeTerms={
+  'en-IN':['crore','lakh','thousand',['rupee','rupees'],['paisa','paise'],'and'],
+  'hi-IN':['करोड़','लाख','हज़ार',['रुपया','रुपये'],['पैसा','पैसे'],'और'],
+  'kn-IN':['ಕೋಟಿ','ಲಕ್ಷ','ಸಾವಿರ','ರೂಪಾಯಿ','ಪೈಸೆ','ಮತ್ತು'],
+  'ta-IN':['கோடி','லட்சம்','ஆயிரம்','ரூபாய்','பைசா','மற்றும்'],
+  'te-IN':[['కోటి','కోట్లు'],['లక్ష','లక్షలు'],['వెయ్యి','వేలు'],['రూపాయి','రూపాయలు'],['పైసా','పైసలు'],'మరియు'],
+};
+export function money(amount,locale='en-IN',{spoken=false}={}){
+  if(!Number.isFinite(amount))return '—';
+  const paise=Math.round(Math.abs(amount));
+  if(!spoken&&paise<100000){
+    return new Intl.NumberFormat(locale,{style:'currency',currency:'INR',maximumFractionDigits:2,
+      minimumFractionDigits:0}).format((amount<0?-paise:paise)/100);
+  }
+  const [crore,lakh,thousand,rupee,paisa,and]=rupeeTerms[locale]||rupeeTerms['en-IN'];
+  const number=new Intl.NumberFormat(locale);
+  const unit=(count,label)=>number.format(count)+' '+(Array.isArray(label)?label[count===1?0:1]:label);
+  const rupees=Math.floor(paise/100);
+  let remaining=rupees;
+  const parts=[];
+  for(const [size,label] of [[10000000,crore],[100000,lakh],[1000,thousand]]){
+    const count=Math.floor(remaining/size);
+    if(count)parts.push(unit(count,label));
+    remaining%=size;
+  }
+  if(remaining||!parts.length)parts.push(number.format(remaining));
+  const whole=parts.join(' ');
+  const fraction=paise%100;
+  const sign=amount<0&&paise? '−' : '';
+  if(!spoken)return sign+'₹'+whole+(fraction?' · '+unit(fraction,paisa):'');
+  const wholeWithUnit=whole+' '+(Array.isArray(rupee)?rupee[rupees===1?0:1]:rupee);
+  if(!fraction)return sign+wholeWithUnit;
+  return sign+(rupees?wholeWithUnit+' '+and+' ':'')+unit(fraction,paisa);
+}
 export const time=(minute)=>String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0')
 export const dateAt=(offset=0)=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(Date.now()+offset*86400000)
 export const dateLabel=(date,locale='en-IN')=>date?new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeZone:'Asia/Kolkata'}).format(new Date(date.length===10?date+'T09:00:00+05:30':date)): ''

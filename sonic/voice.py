@@ -146,6 +146,23 @@ def construction_key():
     return os.environ.get("SONIC_CONSTRUCTION_GROQ_API_KEY") or os.environ.get("GROQ_API_KEY")
 
 
+def spoken_rupees(paise):
+    rupees, fraction = divmod(paise, 100)
+    remaining = rupees
+    parts = []
+    for size, word in ((10_000_000, "crore"), (100_000, "lakh"), (1_000, "thousand")):
+        count, remaining = divmod(remaining, size)
+        if count:
+            parts.append(f"{count} {word}")
+    if remaining or not parts:
+        parts.append(str(remaining))
+    whole = " ".join(parts) + (" rupee" if rupees == 1 else " rupees")
+    if not fraction:
+        return whole
+    fractional = f"{fraction} {'paisa' if fraction == 1 else 'paise'}"
+    return f"{whole} and {fractional}" if rupees else fractional
+
+
 def transcribe(audio, mime, language):
     key = construction_key()
     if not key:

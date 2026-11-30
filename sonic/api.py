@@ -23,7 +23,7 @@ from .operations import (
 )
 from .voice import (
     AUDIO_TYPES, LANGUAGE_NAMES, PRESENT_PHRASES, construction_key, interpret, local_question,
-    normalized_phrase, screens, synthesize, transcribe,
+    normalized_phrase, screens, spoken_rupees, synthesize, transcribe,
 )
 from .report_pdf import ReportFontUnavailable, render_summary
 from .workforce import meal_preference, meal_status, overtime_status
@@ -200,9 +200,9 @@ def project_voice(project_id: UUID, body: c.Transcript, actor: Actor, db: DB):
         return speak_work_recommendation(project, project_id, actor, db, records, body.text)
     if query == "budget" and actor.role != "worker":
         paise = project.budget_paise - spent(records)
-        amount = f"{abs(paise) // 100:,}.{abs(paise) % 100:02d}"
-        return voice_answer(("Over budget by: " if paise < 0 else "Uncommitted budget: ") + "INR " + amount,
-                            "budget" if actor.role == "contractor" else "overview")
+        heading = "Over budget by" if paise < 0 else "Uncommitted budget"
+        return voice_answer(f"{heading}: {spoken_rupees(abs(paise))}",
+                            "budget" if actor.role == "contractor" else "overview", balance_paise=paise)
     context = []
     if actor.role == "contractor":
         for quote in active_rates(records, datetime.now(SITE_ZONE).date().isoformat())[-25:]:
@@ -232,10 +232,12 @@ def project_voice(project_id: UUID, body: c.Transcript, actor: Actor, db: DB):
     return interpret(body.text, actor, context)
 
 
-def voice_answer(reply, screen, day=None):
+def voice_answer(reply, screen, day=None, *, balance_paise=None):
     data = {"screen": screen}
     if day is not None:
         data["day"] = day.isoformat()
+    if balance_paise is not None:
+        data["balance_paise"] = balance_paise
     return c.VoiceResult(reply=reply, intents=[c.Intent(kind="navigate", data=data)])
 
 

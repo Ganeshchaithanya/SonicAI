@@ -343,7 +343,7 @@ body:has(.app-frame){padding-top:1px}
 .budget-donut small{font-size:.75rem;color:var(--muted)}.budget-values{min-width:0}
 .cost-bar{margin:0 0 13px}.cost-bar:last-child{margin-bottom:0}
 .cost-bar>div:first-child{display:flex;justify-content:space-between;gap:8px;font-size:.86rem;margin-bottom:5px}
-.cost-bar>div:first-child span{white-space:nowrap}
+.cost-bar>div:first-child span{text-align:end;overflow-wrap:anywhere}
 .cost-track{height:9px;background:var(--line);border-radius:20px;overflow:hidden}
 .cost-track span{display:block;height:100%;background:var(--brand);border-radius:20px}
 @media(max-width:760px){.budget-charts{grid-template-columns:1fr}}
