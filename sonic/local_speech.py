@@ -69,8 +69,10 @@ def transcribe_locally(audio, mime, language):
                             print_progress=False, print_realtime=False, no_timestamps=True)
         # A little trailing silence helps the decoder keep short commands intact.
         samples = np.pad(samples, (0, max(4000, 24000 - len(samples))))
+        # Whisper's encoder consumes 320 samples per audio position. Limit the context to this clip.
+        audio_context = min(1500, max(256, ((len(samples) + 319) // 320 + 95) // 32 * 32))
         segments = decoder.transcribe(samples, language=language.split("-")[0], no_context=True,
-                                      suppress_blank=True, temperature_inc=0.0)
+                                      audio_ctx=audio_context, suppress_blank=True, temperature_inc=0.0)
         text = " ".join(segment.text.strip() for segment in segments).strip()
     except (ImportError, RuntimeError, OSError, ValueError, AttributeError) as exc:
         raise HTTPException(503, "Microphone transcription is unavailable.") from exc

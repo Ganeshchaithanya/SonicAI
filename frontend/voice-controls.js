@@ -10,7 +10,7 @@ export function normalizeVoice(text){
   return text.normalize('NFKC').trim().replace(/\s+/g,' ').replace(/[.?!।]+$/u,'').toLowerCase();
 }
 
-export const wakePrefix = /^hey[\s,，]+sonic\b[\s,，:：.!！?？–—-]*/i;
+export const wakePrefix = /^(?:hey|hay)[\s,，]+sonic\b[\s,，:：.!！?？–—-]*/i;
 
 const shortAnswers={
   'en-IN':['yes','no'], 'hi-IN':['हाँ','नहीं'], 'kn-IN':['ಹೌದು','ಇಲ್ಲ'],

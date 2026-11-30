@@ -17,7 +17,7 @@ CONCEPTS = {
                    "उपस्थिति", "ಹಾಜರಾತಿ", "ಹಾಜರು", "வருகை", "హాజరు"),
     "meal": ("meal", "meals", "food", "lunch", "menu", "eat", "खाना", "भोजन", "ಊಟ", "ಆಹಾರ", "உணவு", "சாப்பாடு",
              "భోజనం", "ఆహారం"),
-    "overtime": ("overtime", "extra hours", "extra shift", "ot", "ओवरटाइम", "अतिरिक्त काम", "ಓವರ್‌ಟೈಮ್",
+    "overtime": ("overtime", "extra hours", "extra shift", "extra shifts", "ot", "ओवरटाइम", "अतिरिक्त काम", "ಓವರ್‌ಟೈಮ್",
                  "ಹೆಚ್ಚುವರಿ ಕೆಲಸ", "கூடுதல் வேலை", "கூடுதல் பணி", "ఓవర్‌టైమ్", "అదనపు పని"),
     "break": ("break", "lunch break", "विराम", "ब्रेक", "ವಿರಾಮ", "இடைவேளை", "విరామం"),
     "question": ("what", "when", "where", "how", "am i", "have i", "do i", "can i", "is there", "tell me", "show me",

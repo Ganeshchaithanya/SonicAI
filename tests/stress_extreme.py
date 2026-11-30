@@ -247,7 +247,7 @@ class ExtremeRun(StressRun):
 
         request = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
         valid_result = {"reply": "Opening overtime.", "intents": [
-            {"kind": "navigate", "fields_json": json.dumps({"screen": "overtime"})},
+            {"kind": "navigate", "screen": "overtime"},
         ]}
         for label, mock, code in (
             ("provider timeout", httpx.ReadTimeout("Synthetic timeout", request=request), 502),

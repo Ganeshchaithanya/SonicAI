@@ -554,6 +554,9 @@ class VerticalSlice(unittest.TestCase):
             self.assertFalse(payload["stream"])
             self.assertNotIn("tools", payload)
             self.assertTrue(payload["response_format"]["json_schema"]["strict"])
+            intent_schema = payload["response_format"]["json_schema"]["schema"]["properties"]["intents"]["items"]
+            self.assertIn("overtime", intent_schema["anyOf"][0]["properties"]["screen"]["enum"])
+            self.assertNotIn("budget", intent_schema["anyOf"][0]["properties"]["screen"]["enum"])
             post.return_value = provider("decide_plan", {})
             self.call("POST", "/voice/interpret", "worker", 502, {"text": "ಯೋಜನೆ ಅನುಮೋದಿಸಿ"})
 

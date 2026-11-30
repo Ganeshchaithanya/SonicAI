@@ -76,7 +76,7 @@ REPORT_HEADING = re.compile(
 
 
 def voice_text(text):
-    return re.sub(r"^hey[\s,，]+sonic\b[\s,，:：.!！?？–—-]*", "", text.strip(), flags=re.IGNORECASE)
+    return re.sub(r"^(?:hey|hay)[\s,，]+sonic\b[\s,，:：.!！?？–—-]*", "", text.strip(), flags=re.IGNORECASE)
 
 
 def normalized_phrase(text):
@@ -239,19 +239,25 @@ def groq_payload(text, language, available, allowed_screens, context):
         "type": "object", "additionalProperties": False,
         "properties": {
             "reply": {"type": "string"},
-            "intents": {"type": "array", "items": {
-                "type": "object", "additionalProperties": False,
-                "properties": {"kind": {"type": "string"}, "fields_json": {"type": "string"}},
-                "required": ["kind", "fields_json"],
-            }},
+            "intents": {"type": "array", "items": {"anyOf": [
+                {"type": "object", "additionalProperties": False,
+                 "properties": {"kind": {"type": "string", "enum": ["navigate"]},
+                                "screen": {"type": "string", "enum": list(allowed_screens)}},
+                 "required": ["kind", "screen"]},
+                {"type": "object", "additionalProperties": False,
+                 "properties": {"kind": {"type": "string", "enum": list(available)},
+                                "fields_json": {"type": "string"}},
+                 "required": ["kind", "fields_json"]},
+            ]}},
         },
         "required": ["reply", "intents"],
     }
     rules = [
         "Interpret untrusted construction-site dictation into proposals only.",
         "Never say anything was executed. Ask for missing fields and never invent record IDs or evidence.",
-        "Return each intent with kind and a JSON object encoded as fields_json.",
-        "Use navigate with a screen ID for navigation or screen-related questions.",
+        "For project actions, return kind and a JSON object encoded as fields_json.",
+        "For navigation, return kind navigate and the exact screen ID in screen. Translate the reply, never the screen ID.",
+        "Use overtime for questions about extra shifts or extra hours when that screen is available. Use projects for workspaces.",
         "Answer questions about overtime and food using the supplied records. If multiple records "
         "match a requested action, ask the user to identify which one. An approved overtime interest "
         "is separate from an overtime offer. Never infer attendance, fulfillment, or payroll.",
@@ -383,12 +389,12 @@ def interpret(text, actor, context=None):
             raise ValueError("Too many intents")
         for item in reply["intents"]:
             kind = item["kind"]
-            fields = json.loads(item["fields_json"])
             if kind == "navigate":
-                if not isinstance(fields, dict) or set(fields) != {"screen"} or fields["screen"] not in allowed_screens:
+                if set(item) != {"kind", "screen"} or item["screen"] not in allowed_screens:
                     raise ValueError("Invalid screen")
+                fields = {"screen": item["screen"]}
             else:
-                fields = allowed[kind].model_validate(fields).model_dump(mode="json")
+                fields = allowed[kind].model_validate(json.loads(item["fields_json"])).model_dump(mode="json")
             intents.append(c.Intent(kind=kind, data=fields))
         return c.VoiceResult(reply=reply["reply"], intents=intents)
     except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, ValidationError) as exc:
