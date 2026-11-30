@@ -134,6 +134,30 @@ class VerticalSlice(unittest.TestCase):
             self.assertEqual(browser.delete(wispr.API_PATH, headers=owner).json(), {"revoked": True})
             self.assertFalse(browser.get(wispr.API_PATH, headers=owner).json()["connected"])
 
+    def test_wispr_distinguishes_provider_errors_from_declined_consent(self):
+        owner = {"Authorization": "Bearer " + self.users["owner"][1]}
+        with (patch.dict(os.environ, {"WISPR_MCP_CALLBACK_URL": ""}),
+              patch.dict(wispr.sessions, {}, clear=True),
+              patch("sonic.wispr.oauth", return_value={"client_id": "test-client"}) as provider,
+              TestClient(app, base_url="http://127.0.0.1:3000") as browser):
+            for error, status, message in (
+                ("server_error", 502, "reported a server error"),
+                ("temporarily_unavailable", 502, "reported a server error"),
+                ("access_denied", 400, "access was declined"),
+            ):
+                start = browser.post(wispr.API_PATH + "/connect", headers=owner)
+                self.assertEqual(start.status_code, 200)
+                state = parse_qs(urlsplit(start.json()["authorization_url"]).query)["state"][0]
+                params = {"state": state, "error": error, "error_description": "do-not-render"}
+                returned = browser.get(wispr.CALLBACK_PATH, params=params)
+                self.assertEqual(returned.status_code, status)
+                self.assertIn(message, returned.text)
+                self.assertIn('href="/app/"', returned.text)
+                self.assertNotIn("do-not-render", returned.text)
+                self.assertEqual(browser.get(wispr.CALLBACK_PATH, params=params).status_code, 400)
+                self.assertFalse(browser.get(wispr.API_PATH, headers=owner).json()["connected"])
+            self.assertEqual([call.args for call in provider.await_args_list], [("register",)] * 3)
+
     def test_keyless_present_and_live_work_recommendation(self):
         root = "/projects/" + self.call("POST", "/projects", "owner", 201, {
             "name": "Voice site", "site": "Mysuru", "budget_paise": 10000,

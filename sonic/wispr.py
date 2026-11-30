@@ -156,15 +156,19 @@ async def mcp_session(access):
                     yield session
 
 
-async def complete(request, state, code):
+async def complete(request, state, code, error):
     key = request.cookies.get(COOKIE, "")
     pending = sessions.get(key)
     if (not isinstance(pending, Pending) or pending.finishing or pending.deadline <= monotonic() or not state
             or not secrets.compare_digest(state.encode(), pending.state.encode())):
         return finish_page("This connection request expired or did not match this browser.", 400)
-    if not code:
+    if error or not code:
         sessions.pop(key, None)
-        return finish_page("Wispr Flow authorization was cancelled or declined.", 400)
+        if error in {"server_error", "temporarily_unavailable"}:
+            return finish_page("Wispr Flow reported a server error while authorizing SonicAI.", 502)
+        if error == "access_denied":
+            return finish_page("Wispr Flow access was declined.", 400)
+        return finish_page("Wispr Flow did not return an authorization code.", 400)
     pending.finishing = True
     try:
         tokens = await oauth("token", form={
@@ -188,9 +192,12 @@ async def complete(request, state, code):
 
 def finish_page(message, status):
     # Messages are fixed literals. OAuth parameters and upstream errors never appear in this page.
+    next_step = ("Return to SonicAI and select Check connection." if status == 200 else
+                 "Return to SonicAI, select Check connection, and start a fresh attempt when ready.")
     return HTMLResponse(
         '<!doctype html><html lang="en"><meta charset="utf-8"><title>SonicAI · Wispr Flow</title>'
-        '<main><h1>' + message + '</h1><p>Return to SonicAI and select Check connection.</p></main></html>',
+        '<main><h1>' + message + '</h1><p>' + next_step + '</p>'
+        '<p><a href="/app/">Open SonicAI</a></p></main></html>',
         status_code=status, headers={**NO_STORE, "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'"},
     )
 

@@ -93,8 +93,8 @@ async def wispr_connect(request: Request, response: Response, actor: Actor):
 
 
 @app.get(wispr.CALLBACK_PATH, include_in_schema=False)
-async def wispr_callback(request: Request, state: str = "", code: str = ""):
-    return await wispr.complete(request, state, code)
+async def wispr_callback(request: Request, state: str = "", code: str = "", error: str = ""):
+    return await wispr.complete(request, state, code, error)
 
 
 @app.post(wispr.API_PATH + "/meetings/search")
