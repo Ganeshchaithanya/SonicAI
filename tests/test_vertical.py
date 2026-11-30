@@ -188,24 +188,48 @@ class VerticalSlice(unittest.TestCase):
             audio.writeframes(b"\x40\x00" * 1600)
         payload = clip.getvalue()
         owner = {"Authorization": "Bearer " + self.users["owner"][1], "Content-Type": "audio/wav"}
-        upstream = httpx.Response(200, json={"text": "Tell me how much funding remains."}, request=httpx.Request(
-            "POST", "https://platform-api.wisprflow.ai/api/v1/dash/api"))
+        url = "https://platform-api.wisprflow.ai/api/v1/dash/api"
+        request = httpx.Request("POST", url)
         root = "/projects/" + self.call("POST", "/projects", "owner", 201, {
             "name": "Speech pipeline", "site": "Test site", "budget_paise": 100000,
         }).json()["id"]
         with (patch.dict(os.environ, {"WISPR_FLOW_API_KEY": "mock-wispr", "GROQ_API_KEY": "mock-groq"}),
-              patch("sonic.voice.httpx.post", return_value=upstream) as call):
+              patch("sonic.voice.httpx.post") as call,
+              patch("sonic.voice.model_path", return_value=Path("whisper-model")),
+              patch("sonic.voice.transcribe_locally") as local):
             profile = self.call("GET", "/me", "owner").json()
             self.assertEqual(profile["microphone_provider"], "wispr")
             self.assertEqual(self.client.post("/voice/transcribe", headers=owner, content=b"bad").status_code, 422)
-            answer = self.client.post("/voice/transcribe", headers=owner, content=payload)
-            self.assertEqual(answer.status_code, 200, answer.text)
-            self.assertEqual(call.call_args.args, ("https://platform-api.wisprflow.ai/api/v1/dash/api",))
-            self.assertEqual(b64decode(call.call_args.kwargs["json"]["audio"]), payload)
-            self.assertEqual(call.call_args.kwargs["json"]["language"], ["kn"])
-            routed = self.call("POST", root + "/voice/interpret", "owner", body=answer.json()).json()
-            self.assertEqual(routed["intents"][0]["data"], {"screen": "budget", "balance_paise": 100000})
-            self.assertEqual(call.call_count, 1)
+            call.assert_not_called()
+            for locale, question in (
+                ("en-IN", "How much budget is left?"),
+                ("hi-IN", "कितना बजट बाकी है?"),
+                ("kn-IN", "ಎಷ್ಟು ಬಜೆಟ್ ಉಳಿದಿದೆ?"),
+                ("ta-IN", "எவ்வளவு பட்ஜெட் மீதமுள்ளது?"),
+                ("te-IN", "ఎంత బడ్జెట్ మిగిలింది?"),
+            ):
+                with self.subTest(locale=locale):
+                    self.call("PATCH", "/me", "owner", body={"language": locale})
+                    call.reset_mock()
+                    call.return_value = httpx.Response(200, json={"text": question}, request=request)
+                    answer = self.client.post("/voice/transcribe", headers=owner, content=payload)
+                    self.assertEqual(answer.status_code, 200, answer.text)
+                    self.assertEqual(answer.headers["X-Sonic-Transcription-Provider"], "wispr")
+                    self.assertEqual(answer.headers["Cache-Control"], "no-store")
+                    call.assert_called_once()
+                    self.assertEqual(call.call_args.args, (url,))
+                    self.assertEqual(call.call_args.kwargs["headers"]["Authorization"], "Bearer mock-wispr")
+                    self.assertEqual(b64decode(call.call_args.kwargs["json"]["audio"]), payload)
+                    self.assertEqual(call.call_args.kwargs["json"]["language"], [locale.split("-")[0]])
+                    routed = self.call("POST", root + "/voice/interpret", "owner", body=answer.json()).json()
+                    self.assertEqual(routed["intents"][0]["data"], {"screen": "budget", "balance_paise": 100000})
+            call.return_value = httpx.Response(401, json={"message": "Invalid credential"}, request=request)
+            with self.assertLogs("sonic.voice", "WARNING") as logs:
+                rejected = self.client.post("/voice/transcribe", headers=owner, content=payload)
+            self.assertEqual(rejected.status_code, 502)
+            self.assertNotIn("X-Sonic-Transcription-Provider", rejected.headers)
+            self.assertIn("HTTP 401", logs.output[0])
+            local.assert_not_called()
         search = self.call("POST", "/voice/interpret", "owner",
                            body={"text": "Search Wispr Flow meetings for site handover."}).json()
         self.assertEqual(search["intents"], [{"kind": "search_wispr_meetings", "data": {"query": "site handover"}}])

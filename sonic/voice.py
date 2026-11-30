@@ -1,5 +1,6 @@
 import base64
 import json
+import logging
 import os
 import re
 from datetime import datetime
@@ -16,6 +17,8 @@ from . import contracts as c
 from .local_speech import microphone_pcm, model_path, transcribe_locally
 from .operations import SCREENS, SITE_ZONE, SKILLS
 from .provider_limits import reserve_preview_call
+
+logger = logging.getLogger(__name__)
 
 LABELS = {
     "today": ("Today", "आज", "ಇಂದು", "இன்று", "ఈ రోజు"),
@@ -193,12 +196,7 @@ def spoken_rupees(paise):
 def transcribe(audio, mime, language):
     wispr_key = os.environ.get("WISPR_FLOW_API_KEY")
     if wispr_key:
-        try:
-            return transcribe_with_wispr(audio, mime, language, wispr_key)
-        except HTTPException as exc:
-            if exc.status_code == 502 and model_path():
-                return transcribe_locally(audio, mime, language)
-            raise
+        return transcribe_with_wispr(audio, mime, language, wispr_key)
     if model_path():
         return transcribe_locally(audio, mime, language)
     key = construction_key()
@@ -230,7 +228,11 @@ def transcribe_with_wispr(audio, mime, language, key):
                                     "context": {"app": {"name": "SonicAI", "type": "ai"}}}, timeout=12)
         response.raise_for_status()
         text = response.json()["text"].strip()
+    except httpx.HTTPStatusError as exc:
+        logger.warning("Wispr Voice Interface rejected transcription (HTTP %s)", exc.response.status_code)
+        raise HTTPException(502, "Wispr Flow transcription is unavailable.") from exc
     except (httpx.HTTPError, ValueError, KeyError, AttributeError, TypeError) as exc:
+        logger.warning("Wispr Voice Interface transcription failed (%s)", type(exc).__name__)
         raise HTTPException(502, "Wispr Flow transcription is unavailable.") from exc
     if not text:
         raise HTTPException(422, "No speech was detected")

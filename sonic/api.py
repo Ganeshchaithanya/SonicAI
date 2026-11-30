@@ -452,13 +452,14 @@ def speech(body: c.Speech, response: Response, actor: Actor):
 
 
 @app.post("/voice/transcribe")
-async def microphone_transcription(request: Request, actor: Actor):
+async def microphone_transcription(request: Request, response: Response, actor: Actor):
     from starlette.concurrency import run_in_threadpool
 
     mime = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if mime not in AUDIO_TYPES:
         fail(415, "Unsupported microphone recording format")
-    if not microphone_provider():
+    provider = microphone_provider()
+    if not provider:
         fail(503, "Microphone transcription is not configured")
     audio = bytearray()
     async for chunk in request.stream():
@@ -467,7 +468,10 @@ async def microphone_transcription(request: Request, actor: Actor):
         audio.extend(chunk)
     if not audio:
         fail(422, "Record a command first")
-    return {"text": await run_in_threadpool(transcribe, bytes(audio), mime, actor.language)}
+    text = await run_in_threadpool(transcribe, bytes(audio), mime, actor.language)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Sonic-Transcription-Provider"] = provider
+    return {"text": text}
 
 
 @app.post("/first-aid/photo-prompt")
