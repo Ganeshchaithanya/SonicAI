@@ -1111,7 +1111,7 @@ function interpretVoice(text){
   return api(state.project?projectURL('/voice/interpret'):'/voice/interpret',{method:'POST',body:{text}});
 }
 async function openVoiceAnswer(intent,reply){
-  const {screen,day,balance_paise}=intent.data;
+  const {screen,day,balance_paise,description}=intent.data;
   if(day)state.scheduleDay=day;
   let answer=screen==='help'?'First aid opened':reply||'Screen opened';
   if(Number.isSafeInteger(balance_paise)){
@@ -1119,6 +1119,12 @@ async function openVoiceAnswer(intent,reply){
     answer=heading+' · '+money(Math.abs(balance_paise),uiLanguage(),{spoken:true});
   }
   await go(screen,answer);
+  const aid=screen==='help'&&description&&document.querySelector('#aid-form');
+  if(aid){
+    aid.elements.description.value=description;
+    aid.requestSubmit();
+    return;
+  }
   success(answer);
 }
 function remoteSpeechAvailable(){

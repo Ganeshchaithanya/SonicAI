@@ -22,11 +22,14 @@ from .operations import (
     visible_event, project_status, open_lunch, spending_breakdown,
 )
 from .voice import (
-    AUDIO_TYPES, LANGUAGE_NAMES, PRESENT_PHRASES, interpret, local_question, microphone_provider,
-    normalized_phrase, screens, spoken_rupees, synthesize, transcribe,
+    AUDIO_TYPES, LANGUAGE_NAMES, PRESENT_PHRASES, choose_question_route, emergency_voice, interpret, local_question,
+    microphone_provider,
+    normalized_phrase, screens, spoken_rupees, synthesize, transcribe, voice_text,
 )
+from .question_answers import money_for_answer, reply as question_reply
 from .report_pdf import ReportFontUnavailable, render_summary
 from .voice_routing import equipment_schedule_review, semantic_question
+from .voice_knowledge import match_question, normalize_question, question_allowed
 from .workforce import meal_preference, meal_status, overtime_status
 from .equipment import equipment_state, site_day
 from .first_aid import PHOTO_LIMIT, PHOTO_TYPES, photo_prompt, photo_provider
@@ -195,9 +198,18 @@ def project_voice(project_id: UUID, body: c.Transcript, actor: Actor, db: DB):
     project = authorize(db, actor, str(project_id))
     records = events(db, project.id)
     normalized = normalized_phrase(body.text)
+    emergency = emergency_voice(body.text)
+    if emergency:
+        return emergency
     if actor.role in {"contractor", "engineer"} and equipment_schedule_review(normalized):
         return speak_work_recommendation(project, project_id, actor, db, records, body.text, conditional=True)
-    query = local_question(body.text) or semantic_question(normalized, body.text, actor.role)
+    query = local_question(body.text)
+    question = match_question(voice_text(body.text), actor.role) if query is None else None
+    query = query or (question.route if question else None)
+    if query is None and question_allowed(body.text, normalize_question(normalized)):
+        query = semantic_question(normalized, body.text, actor.role)
+        if query is None and question and question.references:
+            query = choose_question_route(body.text, question.references) or "unknown"
     present = normalized in PRESENT_PHRASES
     if actor.role == "worker" and (query == "attendance" or present and active_shift(records, actor.id)):
         return voice_answer("You are checked in." if active_shift(records, actor.id) else "You are not checked in.", "today")
@@ -210,6 +222,10 @@ def project_voice(project_id: UUID, body: c.Transcript, actor: Actor, db: DB):
         heading = "Over budget by" if paise < 0 else "Uncommitted budget"
         return voice_answer(f"{heading}: {spoken_rupees(abs(paise))}",
                             "budget" if actor.role == "contractor" else "overview", balance_paise=paise)
+    if query:
+        return project_question_answer(query, project, project_id, actor, db, records, body.text)
+    if question_allowed(body.text, normalize_question(normalized)):
+        return c.VoiceResult(reply=question_reply(actor.language, "unknown"), intents=[])
     context = []
     if actor.role == "contractor":
         for quote in active_rates(records, datetime.now(SITE_ZONE).date().isoformat())[-25:]:
@@ -246,6 +262,99 @@ def voice_answer(reply, screen, day=None, *, balance_paise=None):
     if balance_paise is not None:
         data["balance_paise"] = balance_paise
     return c.VoiceResult(reply=reply, intents=[c.Intent(kind="navigate", data=data)])
+
+
+def project_question_answer(query, project, project_id, actor, db, records, transcript):
+    today = datetime.now(SITE_ZONE).date().isoformat()
+
+    def say(screen, key, *values):
+        return voice_answer(question_reply(actor.language, key, *values)[:500], screen)
+
+    if query in {"clarify", "unavailable", "unknown"}:
+        return c.VoiceResult(reply=question_reply(actor.language, query), intents=[])
+    if query in {"committed", "budget_total", "regular_pay", "overtime_pay", "lunch_cost", "medical_cost", "equipment_cost"}:
+        item = {"lunch_cost": "lunch", "medical_cost": "medical", "equipment_cost": "equipment"}.get(query, query)
+        if query == "budget_total":
+            paise = project.budget_paise
+        else:
+            paise = spent(records) if query == "committed" else spending_breakdown(records)[item]
+        return say("budget" if actor.role == "contractor" else "overview", query,
+                   money_for_answer(paise, actor.language))
+    if query in {"crew", "progress", "approvals"}:
+        if query == "approvals" and actor.role == "engineer":
+            signed = {row.data["target"] for row in records if row.kind == "sign_off_plan"}
+            decided = {row.data["target"] for row in records if row.kind == "decide_plan"}
+            return say("approvals", query, sum(row.id not in signed | decided for row in records
+                       if row.kind == "draft_plan" and row.data.get("requires_engineer_signoff")))
+        data = project_overview(project_id, actor, db)
+        if query == "crew":
+            return say("workers" if actor.role == "contractor" else "overview", query, data["crew_on_site"])
+        if query == "approvals":
+            return say("approvals", query, data["pending_reviews"])
+        return say("roadmap", query, data["progress"]["verified"], data["progress"]["total"])
+    if query in {"equipment_hold", "equipment_ready"}:
+        assets, _ = equipment_state(db, project, today)
+        mentions = " " + normalize_question(transcript) + " "
+        named = [asset for asset in assets.values() if any(f" {normalize_question(asset[field])} " in mentions
+                 for field in ("tag", "name"))]
+        selected = [asset for asset in (named or list(assets.values()))
+                    if bool(asset["readiness_blocks"]) == (query == "equipment_hold")]
+        detail = ", ".join(f"{asset['name']} ({asset['tag']})" for asset in selected[:4])
+        return say("equipment", query, detail) if detail else say("equipment", "equipment_none")
+    if query in {"reports", "report_detail"}:
+        event = next((row for row in reversed(records) if row.kind == "request_report"), None)
+        report = db.get(Report, event.id) if event else None
+        if query == "report_detail" and report and report.snapshot is not None:
+            snapshot = report.snapshot
+            work = snapshot.get("verified_work", [])
+            diary = snapshot.get("site_diary", {})
+            notes = diary.get("executive_summary") or next(iter(diary.get("work_performed", [])), "")
+            details = []
+            if notes:
+                details.append(question_reply(actor.language, "report_account", notes[:165].rstrip(".")))
+            if work:
+                details.append(question_reply(actor.language, "report_latest_verified", work[-1]["work"][:125].rstrip(".")))
+            return say("reports", query, snapshot.get("day", event.data["day"]), len(work), " ".join(details))
+        return say("reports", "report_none" if not event else
+                   "report_ready" if report and report.snapshot is not None else "report_pending")
+    if query == "planning_detail":
+        return speak_work_recommendation(project, project_id, actor, db, records, transcript, conditional=True)
+    if query == "documents":
+        return say("roadmap", query, len(roadmap(project_id, actor, db)["documents"]))
+    if query in {"supplier_food", "supplier_items"}:
+        category = "food" if query == "supplier_food" else "items"
+        quotes = [row for row in active_rates(records, today) if row.data["category"] == category]
+        return say("food" if category == "food" else "purchases", query, len(quotes))
+    if query == "deliveries":
+        return say("purchases", query, sum(row.kind == "record_arrival" for row in records))
+    if query == "materials":
+        stock, reserved = inventory(records)
+        return say("purchases", query, sum(quantity > reserved[sku] for sku, quantity in stock.items()))
+    if query == "location":
+        location = db.get(ShiftLocation, (project.id, actor.id))
+        shared = (location and location.updated.replace(tzinfo=timezone.utc) > now() - LOCATION_TTL
+                  and active_shift(records, actor.id))
+        return say("today", "location_yes" if shared else "location_no")
+    if query == "profile":
+        return say("profile", query, LANGUAGE_NAMES[actor.language])
+    if query == "history":
+        return say("history" if actor.role != "engineer" else "overview", query,
+                   sum(visible_event(actor, row, records) for row in records))
+    if query == "staffing":
+        return say("staffing", query, sum(row["project"] == project.id and row["open"]
+                                         for row in staffing_calls(actor, db)))
+    if query == "shift_time":
+        event = next((row for row in reversed(records) if row.kind == "check_in" and row.actor == actor.id
+                      and site_day(row.created, SITE_ZONE) == today), None)
+        if event is None:
+            return say("today", "shift_none")
+        timestamp = event.created.replace(tzinfo=timezone.utc).astimezone(SITE_ZONE)
+        return say("today", query, timestamp.strftime("%H:%M"))
+    if query == "calendar":
+        return say("calendar", query)
+    if query == "project":
+        return say("projects", query, project.name, project.site)
+    return c.VoiceResult(reply=question_reply(actor.language, "unknown"), intents=[])
 
 
 def worker_voice_answer(query, actor, records):
@@ -308,10 +417,16 @@ def speak_work_recommendation(project, project_id, actor, db, records, transcrip
     result = recommend(db, project, records, planning_day.isoformat(), SITE_ZONE, spent(records))
     if conditional:
         held = [task for task in result["blocked"] + result["committed"] if task["blocks"]["equipment"]]
-        reply = (f"Equipment hold: {held[0]['title']}. Recheck after verified clearance." if held
-                 else "Review the current equipment and crew constraints before changing the schedule.")
+        if held:
+            restrictions = next((reason for reasons in held[0]["blocks"]["equipment"].values() for reason in reasons),
+                                "equipment clearance is outstanding")
+            reply = f"{held[0]['title']} is on hold because {restrictions}. Recheck after verified clearance."
+        else:
+            reply = "Review the current equipment and crew constraints before changing the schedule."
         if result["proposed"]:
-            reply += f" Feasible alternative: {result['proposed'][0]['title']}."
+            option = result["proposed"][0]
+            start, finish = option["start_minute"], option["end_minute"]
+            reply += f" Feasible alternative: {option['title']}, {start // 60:02}:{start % 60:02} to {finish // 60:02}:{finish % 60:02}."
         reply += " Review the proposal in the work plan."
     elif result["proposed"]:
         reply = "Recommended work: " + result["proposed"][0]["title"]

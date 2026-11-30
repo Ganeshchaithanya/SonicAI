@@ -1,0 +1,182 @@
+# route|locale|full questions separated by tabs
+attendance|en-IN|Am I checked in?	Did my attendance go through?	Does the register show me present?	Am I on the clock?	Can you verify that I signed in for work?
+attendance|hi-IN|क्या मेरी हाज़िरी दर्ज हो गई?	क्या सिस्टम में मैं उपस्थित हूँ?
+attendance|kn-IN|ನನ್ನ ಹಾಜರಾತಿ ದಾಖಲಾಗಿದೆಯೇ?	ನಾನು ಹಾಜರಾಗಿದ್ದೇನೆ ಎಂದು ತೋರಿಸುತ್ತಿದೆಯೇ?
+attendance|ta-IN|என் வருகை பதிவாகியுள்ளதா?	நான் பணிக்கு வந்ததாக பதிவில் உள்ளதா?
+attendance|te-IN|నా హాజరు నమోదైందా?	నేను పనికి వచ్చానని రికార్డులో ఉందా?
+work|en-IN|What should I be doing right now?	What job has been assigned to me this shift?	Where should I start my work today?	Which task comes next on the plan?	What is the recommended work for tomorrow?
+work|hi-IN|आज मुझे कौन सा काम करना है?	कल के लिए कौन सा काम सुझाया गया है?
+work|kn-IN|ಇಂದು ನನಗೆ ಯಾವ ಕೆಲಸ ಕೊಟ್ಟಿದ್ದಾರೆ?	ನಾಳೆ ಯಾವ ಕೆಲಸ ಮಾಡುವುದು ಒಳ್ಳೆಯದು?
+work|ta-IN|இன்று எனக்கு என்ன வேலை கொடுக்கப்பட்டுள்ளது?	நாளை எந்த வேலையைச் செய்யலாம்?
+work|te-IN|ఈ పూట నాకు ఏ పని కేటాయించారు?	రేపు ఏ పని చేయాలని సూచిస్తున్నారు?
+break|en-IN|Am I currently on my lunch break?	Is the break timer running?	Have I already started my break?	Does the system show me on break?	Is my rest period still open?
+break|hi-IN|क्या मेरा खाने का विराम अभी चल रहा है?	क्या मेरा ब्रेक शुरू हो चुका है?
+break|kn-IN|ನನ್ನ ಊಟದ ವಿರಾಮ ನಡೆಯುತ್ತಿದೆಯೇ?	ನನ್ನ ವಿರಾಮ ಶುರುವಾಗಿದೆಯೇ?
+break|ta-IN|என் மதிய இடைவேளை தொடங்கிவிட்டதா?	இப்போது நான் இடைவேளையில் இருக்கிறேனா?
+break|te-IN|నా భోజన విరామం మొదలైందా?	నేను ఇంకా విరామంలో ఉన్నానా?
+meal|en-IN|What are we having for lunch?	What food can I get today?	Is my meal confirmed?	Which meal did I pick?	What does the site kitchen have for me?
+meal|hi-IN|आज खाने में क्या है?	क्या मेरा भोजन मंजूर हुआ?
+meal|kn-IN|ಇಂದು ಊಟಕ್ಕೆ ಏನು ಸಿಗುತ್ತದೆ?	ನನ್ನ ಊಟಕ್ಕೆ ಅನುಮೋದನೆ ಸಿಕ್ಕಿದೆಯೇ?
+meal|ta-IN|இன்று என்ன உணவு கிடைக்கும்?	என் உணவுக் கோரிக்கைக்கு ஒப்புதல் கிடைத்ததா?
+meal|te-IN|ఈ రోజు భోజనానికి ఏముంది?	నా భోజనానికి ఆమోదం వచ్చిందా?
+overtime|en-IN|Is there extra work after my shift?	Do I have any overtime offers?	Can I stay back for extra hours today?	How many overtime minutes have I been offered?	Did I accept an extra shift?
+overtime|hi-IN|क्या आज मेरे लिए अतिरिक्त काम है?	मुझे कितने घंटे का ओवरटाइम मिला?
+overtime|kn-IN|ಇಂದು ನನಗೆ ಹೆಚ್ಚುವರಿ ಕೆಲಸ ಇದೆಯೇ?	ನನಗೆ ಎಷ್ಟು ಓವರ್‌ಟೈಮ್ ನೀಡಲಾಗಿದೆ?
+overtime|ta-IN|இன்று எனக்கு கூடுதல் வேலை வாய்ப்பு உள்ளதா?	எனக்கு எத்தனை நிமிட கூடுதல் பணி வழங்கப்பட்டது?
+overtime|te-IN|నాకు ఈ రోజు అదనపు పని అవకాశం ఉందా?	నాకు ఎన్ని నిమిషాల ఓవర్‌టైమ్ ఇచ్చారు?
+budget|en-IN|How much money can we still commit?	What is left in our project budget?	How much funding remains uncommitted?	What is the budget headroom?	How many rupees are still available to spend?
+budget|hi-IN|परियोजना के बजट में कितनी रकम बची है?	अभी खर्च करने के लिए कितना पैसा बाकी है?
+budget|kn-IN|ಯೋಜನೆಯ ಬಜೆಟ್‌ನಲ್ಲಿ ಎಷ್ಟು ಹಣ ಉಳಿದಿದೆ?	ಖರ್ಚು ಮಾಡಲು ಇನ್ನೂ ಎಷ್ಟು ಹಣವಿದೆ?
+budget|ta-IN|திட்டத்தின் வரவுசெலவுத் திட்டத்தில் எவ்வளவு மீதம் உள்ளது?	இன்னும் செலவு செய்ய எவ்வளவு பணம் இருக்கிறது?
+budget|te-IN|ప్రాజెక్టు బడ్జెట్‌లో ఎంత మిగిలింది?	ఇంకా ఖర్చు చేయడానికి ఎంత డబ్బు ఉంది?
+committed|en-IN|How much have we already committed?	What is the total booked against the budget?	How much of the project budget is accounted for?	Tell me the sum of committed project costs.	What have we spent or committed so far?
+committed|hi-IN|अब तक कुल कितनी राशि खर्च या आवंटित हुई है?	बजट में कुल कितनी रकम दर्ज है?
+committed|kn-IN|ಈವರೆಗೆ ಯೋಜನೆಗೆ ಎಷ್ಟು ಹಣ ಬದ್ಧವಾಗಿದೆ?	ಬಜೆಟ್‌ನಲ್ಲಿ ದಾಖಲಾದ ಒಟ್ಟು ವೆಚ್ಚ ಎಷ್ಟು?
+committed|ta-IN|இதுவரை எவ்வளவு செலவு பதிவு செய்யப்பட்டுள்ளது?	திட்டத்தில் ஒதுக்கப்பட்ட மொத்த செலவு எவ்வளவு?
+committed|te-IN|ఇప్పటివరకు ఎంత మొత్తం కేటాయించాం?	ప్రాజెక్టుకు నమోదైన మొత్తం వ్యయం ఎంత?
+crew|en-IN|How many workers are on site right now?	What is our live crew headcount?	How many people are clocked in?	Tell me how many crew members are currently signed in.	How many open shifts do we have right now?
+crew|hi-IN|इस समय साइट पर कितने कर्मचारी हैं?	अभी कितने कर्मचारियों की शिफ्ट चालू है?
+crew|kn-IN|ಈಗ ಸ್ಥಳದಲ್ಲಿ ಎಷ್ಟು ಕಾರ್ಮಿಕರಿದ್ದಾರೆ?	ಎಷ್ಟು ಕಾರ್ಮಿಕರ ಪಾಳಿ ಈಗ ನಡೆಯುತ್ತಿದೆ?
+crew|ta-IN|இப்போது தளத்தில் எத்தனை தொழிலாளர்கள் இருக்கிறார்கள்?	தற்போது எத்தனை தொழிலாளர்கள் பணியில் உள்ளனர்?
+crew|te-IN|ఇప్పుడు స్థలంలో ఎంతమంది కార్మికులు ఉన్నారు?	ప్రస్తుతం ఎంతమంది షిఫ్ట్‌లో ఉన్నారు?
+equipment_hold|en-IN|Which machines are on hold?	What equipment is blocked from use?	Which plant needs clearance before use?	Are any machines restricted right now?	What equipment has an unresolved safety hold?
+equipment_hold|hi-IN|कौन सी मशीनें इस्तेमाल के लिए रुकी हैं?	किस मशीन पर सुरक्षा रोक लगी है?
+equipment_hold|kn-IN|ಯಾವ ಯಂತ್ರಗಳ ಬಳಕೆಗೆ ತಡೆ ಇದೆ?	ಯಾವ ಉಪಕರಣಗಳಿಗೆ ಸುರಕ್ಷತಾ ಅನುಮತಿ ಬೇಕು?
+equipment_hold|ta-IN|எந்த இயந்திரங்களை இப்போது பயன்படுத்த முடியாது?	எந்த இயந்திரங்கள் பாதுகாப்புக் கட்டுப்பாட்டில் உள்ளன?
+equipment_hold|te-IN|ఏ యంత్రాల వాడకంపై ఆంక్ష ఉంది?	ఏ పరికరాలకు భద్రతా అనుమతి అవసరం?
+equipment_ready|en-IN|Which machines are clear to use?	What machinery is available for work?	Which equipment has no outstanding readiness blocks?	What plant is ready for the crew?	Which tools are listed as ready?
+equipment_ready|hi-IN|कौन सी मशीनें काम के लिए तैयार हैं?	अभी कौन से उपकरण उपलब्ध हैं?
+equipment_ready|kn-IN|ಯಾವ ಯಂತ್ರಗಳು ಕೆಲಸಕ್ಕೆ ಸಿದ್ಧವಾಗಿವೆ?	ಈಗ ಬಳಸಲು ಯಾವ ಉಪಕರಣಗಳಿವೆ?
+equipment_ready|ta-IN|எந்த இயந்திரங்கள் பணிக்குத் தயாராக உள்ளன?	இப்போது எந்தக் கருவிகள் கிடைக்கின்றன?
+equipment_ready|te-IN|ఏ యంత్రాలు పనికి సిద్ధంగా ఉన్నాయి?	ఇప్పుడు వాడటానికి ఏ పరికరాలు అందుబాటులో ఉన్నాయి?
+approvals|en-IN|How many requests need my review?	Is anything waiting for approval?	What is pending in my approval inbox?	How many items still need a decision?	How many outstanding approvals are there?
+approvals|hi-IN|कितने अनुरोध मंजूरी के लिए रुके हैं?	क्या समीक्षा के लिए कुछ बाकी है?
+approvals|kn-IN|ಎಷ್ಟು ವಿನಂತಿಗಳು ಅನುಮೋದನೆಗಾಗಿ ಕಾಯುತ್ತಿವೆ?	ನನ್ನ ಪರಿಶೀಲನೆಗೆ ಏನಾದರೂ ಬಾಕಿಯಿದೆಯೇ?
+approvals|ta-IN|எத்தனை கோரிக்கைகள் ஒப்புதலுக்காக உள்ளன?	என் மதிப்பாய்வுக்கு ஏதாவது நிலுவையில் உள்ளதா?
+approvals|te-IN|ఎన్ని అభ్యర్థనలు ఆమోదం కోసం ఉన్నాయి?	నా పరిశీలనకు ఏమైనా పెండింగ్‌లో ఉందా?
+progress|en-IN|How many planned activities are verified?	What progress has actually been confirmed?	How much of the roadmap is verified?	How many activities have signed-off evidence?	Tell me verified progress on the plan.
+progress|hi-IN|कितनी नियोजित गतिविधियाँ सत्यापित हुई हैं?	योजना में कितनी प्रगति की पुष्टि हुई है?
+progress|kn-IN|ಎಷ್ಟು ಚಟುವಟಿಕೆಗಳು ಪರಿಶೀಲಿಸಲ್ಪಟ್ಟಿವೆ?	ಯೋಜನೆಯ ಎಷ್ಟು ಕೆಲಸ ದೃಢಪಟ್ಟಿದೆ?
+progress|ta-IN|எத்தனை திட்டப் பணிகள் சரிபார்க்கப்பட்டன?	திட்டத்தில் எவ்வளவு முன்னேற்றம் உறுதி செய்யப்பட்டுள்ளது?
+progress|te-IN|ఎన్ని ప్రణాళిక పనులు ధృవీకరించబడ్డాయి?	ప్రణాళికలో ఎంత పురోగతి నిర్ధారించబడింది?
+reports|en-IN|Is our latest daily report ready?	Has the most recent site diary finished generating?	Can I see the status of the latest site report?	Is the latest daily PDF available?	Did the report worker finish the recent daily record?
+reports|hi-IN|क्या सबसे नई दैनिक रिपोर्ट तैयार है?	क्या साइट की ताज़ा पीडीएफ रिपोर्ट उपलब्ध है?
+reports|kn-IN|ಇತ್ತೀಚಿನ ದೈನಂದಿನ ವರದಿ ಸಿದ್ಧವಾಗಿದೆಯೇ?	ಇತ್ತೀಚಿನ ತಾಣ ವರದಿಯ ಪಿಡಿಎಫ್ ಸಿಗುತ್ತದೆಯೇ?
+reports|ta-IN|சமீபத்திய தினசரி அறிக்கை தயாராகிவிட்டதா?	தளத்தின் அண்மைய அறிக்கையின் PDF கிடைக்குமா?
+reports|te-IN|తాజా రోజువారీ నివేదిక సిద్ధమైందా?	ఇటీవలి సైట్ నివేదిక PDF అందుబాటులో ఉందా?
+supplier_food|en-IN|Which food providers have current rates?	Where can I check the meal supplier prices?	What are our active lunch vendor rates?	Which caterers have a valid quote?	How many meal prices are currently listed?
+supplier_food|hi-IN|किन भोजन आपूर्तिकर्ताओं की दरें चालू हैं?	खाने के प्रदाताओं की कीमतें कहाँ हैं?
+supplier_food|kn-IN|ಯಾವ ಊಟದ ಪೂರೈಕೆದಾರರ ದರಗಳು ಚಾಲ್ತಿಯಲ್ಲಿವೆ?	ಊಟದ ಪೂರೈಕೆದಾರರ ಬೆಲೆಗಳನ್ನು ಎಲ್ಲಿ ನೋಡಲಿ?
+supplier_food|ta-IN|எந்த உணவு வழங்குநர்களின் விலைகள் செல்லுபடியாகின்றன?	உணவு வழங்குநர்களின் விலைகளை எங்கே பார்க்கலாம்?
+supplier_food|te-IN|ఏ భోజన సరఫరాదారుల ధరలు చెల్లుబాటులో ఉన్నాయి?	భోజన సరఫరాదారుల ధరలు ఎక్కడ చూడాలి?
+supplier_items|en-IN|Which material suppliers have active quotes?	Where can I check supplier rates for site items?	Do we have current prices for building supplies?	Which item vendors have valid quotes?	What active procurement rates are listed?
+supplier_items|hi-IN|निर्माण सामग्री के कौन से भाव चालू हैं?	किस सामान आपूर्तिकर्ता का भाव मान्य है?
+supplier_items|kn-IN|ಯಾವ ಸಾಮಗ್ರಿ ಪೂರೈಕೆದಾರರ ದರಗಳು ಚಾಲ್ತಿಯಲ್ಲಿವೆ?	ನಿರ್ಮಾಣ ಸಾಮಗ್ರಿಗಳ ಪ್ರಸ್ತುತ ಬೆಲೆಗಳು ಎಲ್ಲಿವೆ?
+supplier_items|ta-IN|எந்தக் கட்டுமானப் பொருள் விலைகள் செல்லுபடியாகின்றன?	பொருள் வழங்குநர்களின் விலைகள் எங்கே உள்ளன?
+supplier_items|te-IN|ఏ నిర్మాణ సామగ్రి ధరలు ప్రస్తుతం చెల్లుబాటులో ఉన్నాయి?	వస్తువుల సరఫరాదారుల ధరలు ఎక్కడ ఉన్నాయి?
+regular_pay|en-IN|What is the total regular pay?	How much have we paid in ordinary wages?	What did we spend on basic payroll?	How much has been recorded for regular wages?	What are our standard labour payments so far?
+regular_pay|hi-IN|कुल नियमित वेतन कितना है?	साधारण मजदूरी पर कितनी रकम दर्ज हुई है?
+regular_pay|kn-IN|ಒಟ್ಟು ಸಾಮಾನ್ಯ ವೇತನ ಎಷ್ಟು?	ನಿಯಮಿತ ವೇತನಕ್ಕೆ ಎಷ್ಟು ಹಣ ದಾಖಲಿಸಲಾಗಿದೆ?
+regular_pay|ta-IN|வழக்கமான ஊதியச் செலவு எவ்வளவு?	சாதாரண சம்பளத்திற்குப் பதிவான மொத்தம் எவ்வளவு?
+regular_pay|te-IN|మొత్తం సాధారణ వేతనం ఎంత?	సాధారణ జీతాలకు ఎంత మొత్తం నమోదైంది?
+overtime_pay|en-IN|How much has overtime cost the project?	What is the total recorded overtime pay?	How much have we paid for extra hours?	What are the overtime payroll costs?	What spending was recorded for extra-shift wages?
+overtime_pay|hi-IN|ओवरटाइम वेतन पर कुल कितना खर्च हुआ?	अतिरिक्त काम का कितना भुगतान दर्ज है?
+overtime_pay|kn-IN|ಹೆಚ್ಚುವರಿ ಕೆಲಸದ ವೇತನಕ್ಕೆ ಒಟ್ಟು ಎಷ್ಟು ಖರ್ಚಾಗಿದೆ?	ಓವರ್‌ಟೈಮ್ ಪಾವತಿಯಾಗಿ ಎಷ್ಟು ಹಣ ದಾಖಲಾಗಿದೆ?
+overtime_pay|ta-IN|கூடுதல் பணிக்கான ஊதியச் செலவு எவ்வளவு?	ஓவர்டைம் சம்பளத்திற்குப் பதிவான மொத்தம் எவ்வளவு?
+overtime_pay|te-IN|అదనపు పని వేతనానికి ఎంత ఖర్చయింది?	ఓవర్‌టైమ్ చెల్లింపుల మొత్తం ఎంత?
+documents|en-IN|What project documents are attached?	Which drawings have been uploaded?	Are there any reference files for this project?
+documents|hi-IN|इस परियोजना में कौन सी फ़ाइलें जोड़ी गई हैं?
+documents|kn-IN|ಈ ಯೋಜನೆಗೆ ಯಾವ ದಾಖಲೆಗಳನ್ನು ಸೇರಿಸಲಾಗಿದೆ?
+documents|ta-IN|இந்தத் திட்டத்தில் என்ன ஆவணங்கள் இணைக்கப்பட்டுள்ளன?
+documents|te-IN|ఈ ప్రాజెక్టుకు ఏ పత్రాలు జత చేశారు?
+deliveries|en-IN|Which order arrivals have been recorded?	Have any supplier deliveries arrived?	How many purchase deliveries are logged?
+deliveries|hi-IN|कितनी खरीद की डिलीवरी दर्ज हुई हैं?
+deliveries|kn-IN|ಎಷ್ಟು ಖರೀದಿ ಸರಕುಗಳು ಬಂದಿವೆ ಎಂದು ದಾಖಲಿಸಲಾಗಿದೆ?
+deliveries|ta-IN|எத்தனை கொள்முதல் வரவுகள் பதிவாகியுள்ளன?
+deliveries|te-IN|ఎన్ని కొనుగోలు సరుకులు వచ్చినట్లు నమోదైంది?
+materials|en-IN|What is the recorded material stock?	How many material types have stock on hand?	What inventory is left after site usage?
+materials|hi-IN|साइट पर कितने प्रकार की सामग्री बची है?
+materials|kn-IN|ಸ್ಥಳದಲ್ಲಿ ಎಷ್ಟು ಬಗೆಯ ಸಾಮಗ್ರಿ ಉಳಿದಿದೆ?
+materials|ta-IN|தளத்தில் எத்தனை வகைப் பொருட்கள் இருப்பில் உள்ளன?
+materials|te-IN|స్థలంలో ఎన్ని రకాల సామగ్రి నిల్వ ఉంది?
+lunch_cost|en-IN|What is the total lunch cost recorded?	How much has been committed to crew meals?	How much did the project spend on lunch?
+lunch_cost|hi-IN|दोपहर के भोजन पर कितनी रकम दर्ज हुई है?
+lunch_cost|kn-IN|ಊಟದ ವೆಚ್ಚವಾಗಿ ಎಷ್ಟು ಹಣ ದಾಖಲಾಗಿದೆ?
+lunch_cost|ta-IN|மதிய உணவுக்கான மொத்தச் செலவு எவ்வளவு?
+lunch_cost|te-IN|మధ్యాహ్న భోజనానికి ఎంత ఖర్చు నమోదైంది?
+medical_cost|en-IN|How much has been recorded for medical expenses?	What is the site medical spending total?	What are the recorded treatment costs?
+medical_cost|hi-IN|इलाज पर कुल कितना खर्च दर्ज हुआ है?
+medical_cost|kn-IN|ಚಿಕಿತ್ಸೆಯ ವೆಚ್ಚವಾಗಿ ಒಟ್ಟು ಎಷ್ಟು ದಾಖಲಾಗಿದೆ?
+medical_cost|ta-IN|மருத்துவச் செலவாக மொத்தம் எவ்வளவு பதிவாகியுள்ளது?
+medical_cost|te-IN|వైద్య ఖర్చుగా మొత్తం ఎంత నమోదైంది?
+location|en-IN|Am I sharing my location now?	Can my contractor see my current location?	Is location sharing active for my shift?
+location|hi-IN|क्या मेरी मौजूदा जगह साझा हो रही है?
+location|kn-IN|ನನ್ನ ಪ್ರಸ್ತುತ ಸ್ಥಳವನ್ನು ಹಂಚಿಕೊಳ್ಳುತ್ತಿದ್ದೇನೆಯೇ?
+location|ta-IN|என் தற்போதைய இருப்பிடம் பகிரப்படுகிறதா?
+location|te-IN|నా ప్రస్తుత స్థానం షేర్ అవుతోందా?
+profile|en-IN|What language is my profile set to?	Which language is Sonic using for me?	What is my current profile language?
+profile|hi-IN|मेरे प्रोफ़ाइल में कौन सी भाषा चुनी है?
+profile|kn-IN|ನನ್ನ ಪ್ರೊಫೈಲ್‌ನಲ್ಲಿ ಯಾವ ಭಾಷೆ ಆಯ್ಕೆಯಾಗಿದೆ?
+profile|ta-IN|என் சுயவிவரத்தில் எந்த மொழி தேர்ந்தெடுக்கப்பட்டுள்ளது?
+profile|te-IN|నా ప్రొఫైల్‌లో ఏ భాష ఎంచుకున్నారు?
+history|en-IN|Where can I see the activity history?	Can I review the recorded changes?	Where is the project audit log?
+history|hi-IN|दर्ज बदलावों का इतिहास कहाँ है?
+history|kn-IN|ದಾಖಲಿಸಿದ ಬದಲಾವಣೆಗಳ ಇತಿಹಾಸ ಎಲ್ಲಿದೆ?
+history|ta-IN|பதிவான மாற்றங்களின் வரலாறு எங்கே?
+history|te-IN|నమోదైన మార్పుల చరిత్ర ఎక్కడ ఉంది?
+staffing|en-IN|Are there any open staffing calls for this project?	How many recruitment calls are currently open?	Where can I see open calls for workers?
+staffing|hi-IN|इस परियोजना में कितनी भर्ती खुली है?
+staffing|kn-IN|ಈ ಯೋಜನೆಗೆ ಎಷ್ಟು ನೇಮಕಾತಿ ಕರೆಗಳು ತೆರೆದಿವೆ?
+staffing|ta-IN|இந்தத் திட்டத்தில் எத்தனை ஆட்சேர்ப்பு அழைப்புகள் திறந்துள்ளன?
+staffing|te-IN|ఈ ప్రాజెక్టులో ఎన్ని నియామక ప్రకటనలు తెరిచి ఉన్నాయి?
+shift_time|en-IN|When did I check in?	What time did my shift start?	When did I clock in today?
+shift_time|hi-IN|मैंने आज कितने बजे हाज़िरी लगाई?
+shift_time|kn-IN|ಇಂದು ನಾನು ಯಾವ ಸಮಯಕ್ಕೆ ಹಾಜರಾತಿ ದಾಖಲಿಸಿದೆ?
+shift_time|ta-IN|இன்று நான் எந்த நேரத்தில் வருகையைப் பதிவு செய்தேன்?
+shift_time|te-IN|ఈ రోజు నేను ఏ సమయానికి హాజరు నమోదు చేశాను?
+project|en-IN|Which site am I working on?	What is the name of the current project?	Where is this project located?
+project|hi-IN|मौजूदा परियोजना कहाँ है?
+project|kn-IN|ಈಗಿನ ಯೋಜನೆ ಎಲ್ಲಿದೆ?
+project|ta-IN|தற்போதைய திட்டம் எங்கே உள்ளது?
+project|te-IN|ప్రస్తుత ప్రాజెక్టు ఎక్కడ ఉంది?
+planning_detail|en-IN|Why is the north bay slab pour blocked and what can the team do instead?	Explain why tomorrow’s plan changed and suggest the next feasible task.	Walk me through the equipment constraint and the best alternative for tomorrow.	Why is the pour on hold?	Explain what the crew can do while the mixer is down.
+planning_detail|hi-IN|कल की योजना क्यों बदली और कर्मचारी उसके बदले क्या कर सकते हैं?	मिक्सर खराब हो तो दूसरा कौन सा काम संभव है?
+planning_detail|kn-IN|ನಾಳೆಯ ಯೋಜನೆ ಏಕೆ ಬದಲಾಗಿದೆ ಮತ್ತು ಪರ್ಯಾಯ ಕೆಲಸ ಯಾವುದು?	ಮಿಕ್ಸರ್ ನಿಂತಿರುವಾಗ ತಂಡಕ್ಕೆ ಯಾವ ಕೆಲಸ ಸಾಧ್ಯ?
+planning_detail|ta-IN|நாளைய திட்டம் ஏன் மாறியது, அதற்கு மாற்றாக என்ன பணி செய்யலாம்?	கலவை இயந்திரம் நிறுத்தப்பட்டிருக்கும்போது எந்த வேலை சாத்தியம்?
+planning_detail|te-IN|రేపటి ప్రణాళిక ఎందుకు మారింది, ప్రత్యామ్నాయంగా ఏ పని చేయవచ్చు?	మిక్సర్ పనిచేయకపోతే బృందం ఏ పని చేయగలదు?
+report_detail|en-IN|What did the contractor record in the latest daily report?	Explain what was verified in the latest site diary.	Summarize the completed work and equipment issues in the last confirmed report.	Can you explain what is in the most recent report?	What does the report say about the day's recorded work?
+report_detail|hi-IN|नवीनतम दैनिक रिपोर्ट में ठेकेदार ने क्या दर्ज किया?	ताज़ा रिपोर्ट में किस काम की पुष्टि हुई?
+report_detail|kn-IN|ಇತ್ತೀಚಿನ ವರದಿಯಲ್ಲಿ ಗುತ್ತಿಗೆದಾರರು ಏನನ್ನು ದಾಖಲಿಸಿದ್ದಾರೆ?	ಕಳೆದ ದೈನಂದಿನ ವರದಿಯಲ್ಲಿ ಯಾವ ಕೆಲಸ ಪರಿಶೀಲಿಸಲಾಯಿತು?
+report_detail|ta-IN|சமீபத்திய தினசரி அறிக்கையில் ஒப்பந்ததாரர் என்ன பதிவு செய்தார்?	கடைசி அறிக்கையில் எந்த வேலை சரிபார்க்கப்பட்டது?
+report_detail|te-IN|తాజా రోజువారీ నివేదికలో కాంట్రాక్టర్ ఏమి నమోదు చేశారు?	ఇటీవలి నివేదికలో ఏ పని ధృవీకరించబడింది?
+budget_total|en-IN|What is the total approved project budget?	How much funding was approved for this site overall?	What is the original budget ceiling?	What is our total project allocation?	Tell me the approved budget amount.
+budget_total|hi-IN|परियोजना का कुल स्वीकृत बजट कितना है?	इस साइट के लिए कुल कितनी राशि मंजूर हुई?
+budget_total|kn-IN|ಯೋಜನೆಯ ಒಟ್ಟು ಅನುಮೋದಿತ ಬಜೆಟ್ ಎಷ್ಟು?	ಈ ತಾಣಕ್ಕೆ ಒಟ್ಟಾರೆ ಎಷ್ಟು ಹಣ ಮಂಜೂರಾಗಿದೆ?
+budget_total|ta-IN|திட்டத்திற்கு ஒப்புதல் அளிக்கப்பட்ட மொத்த வரவு செலவு எவ்வளவு?	இந்தத் தளத்திற்கு மொத்தம் எவ்வளவு நிதி அனுமதிக்கப்பட்டது?
+budget_total|te-IN|ఈ ప్రాజెక్టుకు ఆమోదించిన మొత్తం బడ్జెట్ ఎంత?	ఈ సైట్‌కు మొత్తం ఎంత నిధి మంజూరైంది?
+equipment_cost|en-IN|How much are equipment costs so far?	How much has machinery cost the project?	What is the total of equipment rental and operating costs?	What equipment expenses are in the ledger?	How much have we committed to plant and machinery costs?
+equipment_cost|hi-IN|मशीनों पर दर्ज कुल खर्च कितना है?	मशीन किराए और संचालन की कुल लागत कितनी है?
+equipment_cost|kn-IN|ಯಂತ್ರೋಪಕರಣಗಳ ಒಟ್ಟು ವೆಚ್ಚ ಎಷ್ಟು?	ಬಾಡಿಗೆ ಮತ್ತು ಯಂತ್ರದ ಬಳಕೆಯ ವೆಚ್ಚ ಎಷ್ಟು?
+equipment_cost|ta-IN|இயந்திரங்களுக்கான மொத்தச் செலவு எவ்வளவு?	இயந்திர வாடகைக்கும் இயக்கத்திற்கும் எவ்வளவு செலவானது?
+equipment_cost|te-IN|యంత్రాల మొత్తం ఖర్చు ఎంత?	పరికరాల అద్దె మరియు నిర్వహణ ఖర్చు ఎంత?
+calendar|en-IN|Where is my attendance calendar?	Where can I see past shift dates?	Can I see attendance by date?	Where do I find the shift calendar?	Where can I review the days I worked?
+calendar|hi-IN|मेरा उपस्थिति कैलेंडर कहाँ है?	मैं तारीख के अनुसार शिफ्ट कहाँ देख सकता हूँ?
+calendar|kn-IN|ನನ್ನ ಹಾಜರಾತಿ ದಿನದರ್ಶಿಕೆ ಎಲ್ಲಿದೆ?	ದಿನಾಂಕದ ಪ್ರಕಾರ ಪಾಳಿಗಳನ್ನು ಎಲ್ಲಿ ನೋಡಬಹುದು?
+calendar|ta-IN|என் வருகை நாட்காட்டி எங்கே உள்ளது?	தேதி வாரியாக பணிப்பதிவை எங்கே பார்க்கலாம்?
+calendar|te-IN|నా హాజరు క్యాలెండర్ ఎక్కడ ఉంది?	తేదీ వారీగా షిఫ్ట్‌లను ఎక్కడ చూడాలి?
+attendance|en-IN|Have I made it onto today's attendance list?	Can you see my arrival in the shift log?
+budget|en-IN|How much room is there for additional orders?	Can you tell me the available spending headroom?
+work|en-IN|What job should the crew take on at the beginning of the next shift?	What is the next assigned work item for me?
+equipment_hold|en-IN|Which equipment tags have restrictions at the moment?	What equipment is awaiting a safety check before release?
+reports|en-IN|Can I already download the PDF from our last report request?	Is the report I asked for done processing?
+crew|en-IN|How big is the crew currently clocked in?	What is the number of active crew shifts?
+overtime|en-IN|Do I have an open offer to work beyond my regular shift?	How much extra time was offered for today?
+unrecognized|en-IN|How old is the moon?	What is the capital of Brazil?	Who won the football match?	Can you tell me a joke?	How do I make a cake?	What is my horoscope?	When does the train leave?	Explain photosynthesis.	Where is my bank account?	How is the weather in London?
+unrecognized|hi-IN|ब्राज़ील की राजधानी क्या है?	मुझे एक मज़ेदार चुटकुला बताओ।
+unrecognized|kn-IN|ಬ್ರೆಜಿಲ್‌ನ ರಾಜಧಾನಿ ಯಾವುದು?	ನನಗೆ ಒಂದು ಹಾಸ್ಯ ಹೇಳಿ.
+unrecognized|ta-IN|பிரேசிலின் தலைநகரம் எது?	எனக்கு ஒரு நகைச்சுவை சொல்லுங்கள்.
+unrecognized|te-IN|బ్రెజిల్ రాజధాని ఏది?	నాకు ఒక జోక్ చెప్పండి.
+regular_pay|en-IN|What have we booked for normal wages in the payroll ledger?	How much money has gone to standard shift wages?	What is the ordinary wage total recorded in the ledger?
+overtime_pay|en-IN|What does the payroll ledger say we spent on extra hours?	What was paid to the crew for time beyond their standard shifts?
+attendance|en-IN|Does the shift record say that I got to the site?	Can you tell if my arrival was logged for this shift?
+report_detail|en-IN|What work and issues did the foreman write down at the end of the last shift?

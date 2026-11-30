@@ -25,6 +25,12 @@ def model_path():
     return None
 
 
+def release_decoder():
+    """Release Whisper before loading the sentence encoder under decoder_lock."""
+    global decoder
+    decoder = None
+
+
 def microphone_pcm(audio, mime):
     try:
         if mime != "audio/wav":
@@ -64,7 +70,9 @@ def transcribe_locally(audio, mime, language):
         recent_audio.append(current)
         if decoder is None:
             from pywhispercpp.model import Model
+            from .voice_knowledge import encoder
 
+            encoder.cache_clear()
             decoder = Model(str(path), n_threads=2, context_params={"use_gpu": False},
                             print_progress=False, print_realtime=False, no_timestamps=True)
         # A little trailing silence helps the decoder keep short commands intact.

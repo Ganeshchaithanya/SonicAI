@@ -230,6 +230,49 @@ class VerticalSlice(unittest.TestCase):
             self.call("POST", root + "/voice/interpret", "owner", 503,
                       {"text": "Record how much we paid for lunch."})
 
+    def test_question_bank_uses_live_records_role_access_and_sos_priority(self):
+        from sonic.voice_knowledge import examples
+
+        self.assertGreaterEqual(len(examples()), 100)
+        self.assertEqual(len({row.locale for row in examples()}), 5)
+        project = self.call("POST", "/projects", "owner", 201, body={
+            "name": "Question bank", "site": "Mysuru", "budget_paise": 1000000,
+        }).json()
+        root = "/projects/" + project["id"]
+        self.call("PUT", root + "/members/" + self.users["worker"][0], "owner", 204)
+
+        def ask(text, role="owner"):
+            return self.call("POST", root + "/voice/interpret", role, body={"text": text}).json()
+
+        self.call("PATCH", "/me", "owner", body={"language": "en-IN"})
+        direct = "What is the total regular pay?"
+        self.assertIn("0 rupees", ask(direct)["reply"])
+        self.command(root, "owner", "record_payment", {"worker": self.users["worker"][0],
+                      "amount_paise": 134500, "external_reference": "QUESTION-BANK-001"})
+        self.assertIn("1 thousand 345 rupees", ask(direct)["reply"])
+        self.assertEqual(ask(direct)["intents"][0]["data"], {"screen": "budget"})
+        self.assertEqual(ask(direct, "worker")["intents"], [])
+        self.assertEqual(ask("How many workers are on site right now and what is left in our project budget?")["intents"], [])
+        self.assertEqual(ask("Hey Sonic, SOS, someone is unresponsive", "worker")["intents"][0]["data"], {
+            "screen": "help", "description": "someone is unresponsive",
+        })
+
+    @unittest.skipUnless(os.getenv("SONIC_QUESTION_MODEL"), "Packaged sentence model required")
+    def test_sentence_embeddings_match_unseen_questions(self):
+        from sonic.voice_knowledge import match_question
+
+        for role, question, expected in (
+            ("contractor", "Which of our machines are sidelined by safety restrictions?", "equipment_hold"),
+            ("contractor", "How much are the normal wage payments booked in the ledger?", "regular_pay"),
+            ("worker", "मेरी उपस्थिति सिस्टम में दिखाई देती है क्या?", "attendance"),
+            ("worker", "ನಾನು ಕೆಲಸಕ್ಕೆ ಬಂದದ್ದು ದಾಖಲೆಯಲ್ಲಿ ಕಂಡುಬರುತ್ತದೆಯೇ?", "attendance"),
+            ("engineer", "Does the report from the last site shift have a PDF yet?", "reports"),
+            ("worker", "How much are the normal wage payments booked in the ledger?", "unavailable"),
+            ("contractor", "What is the capital of Brazil?", "unknown"),
+        ):
+            with self.subTest(question=question):
+                self.assertEqual(match_question(question, role).route, expected)
+
     def test_keyless_speech_uses_requested_language_and_bypasses_cloud(self):
         texts = {
             "en-IN": ("en", "Budget is ready."), "hi-IN": ("hi", "बजट तैयार है।"),

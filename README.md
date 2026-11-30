@@ -90,7 +90,22 @@ The Docker demo includes a small multilingual Whisper model for keyless micropho
 
 On the SOS screen, the app can read first-aid guidance in English, Hindi, Kannada, Tamil or Telugu using the symptoms the user describes. A photo can prompt a checklist alongside the description. Set the separate `SONIC_FIRST_AID_GROQ_API_KEY` to offer photo-assisted questions. The user explicitly sends the selected photo for that step. The application removes metadata, sends a resized image over HTTPS, and uses the response only to choose a follow-up question. Emergency guidance is driven by signs a person can check at the scene.
 
-Common read-only questions use multilingual concept embeddings to select attendance, meals, overtime, budget, or scheduling. SonicAI reads those answers from project records. Unmatched requests can use the configured Groq model and still go through the same permissions and confirmation rules. Spoken replies use a matching browser device voice or keyless server-side eSpeak NG in the Docker image. Set `SARVAM_API_KEY` to optionally synthesize replies with [Sarvam Bulbul](https://docs.sarvam.ai/api-reference/text-to-speech/convert) for users who enable the configured speech service.
+Common read-only questions get a short answer from verified project records. Planning and report explanations can give more detail. Unmatched requests can use the configured Groq model with relevant question examples and authorized record context. The command endpoint still validates intent fields, permissions and user confirmation. Spoken replies use a matching browser device voice or keyless server-side eSpeak NG in the Docker image. Set `SARVAM_API_KEY` to optionally synthesize replies with [Sarvam Bulbul](https://docs.sarvam.ai/api-reference/text-to-speech/convert) for users who enable the configured speech service.
+
+The [question bank](sonic/question_bank.tsv) covers English, Hindi, Kannada, Tamil and Telugu. The packaged multilingual E5 encoder compares the full transcript with these examples. SonicAI checks the user's project membership and role, reads the relevant records, and sends an answer to the matching screen and speech playback. Questions that contain several requests or fail to match can prompt for clarification. SOS goes to First Aid before question matching. On non-Docker installs, set `SONIC_QUESTION_MODEL` to a directory containing the quantized E5 ONNX model as `model.onnx` and `sentencepiece.bpe.model`. The known-phrase and lexical pathways still work without those files.
+
+| What the user asks about | What the backend reads | Where the answer appears |
+| --- | --- | --- |
+| My attendance, check-in time, breaks, assigned work, or location sharing | The signed-in worker's shift, assignments, and active sharing state | Today or Attendance calendar |
+| My food or extra hours | The worker's latest meal selection and applicable overtime offer | Food or Overtime |
+| Equipment holds, readiness, or planning alternatives | Current equipment status, readiness restrictions and scheduling constraints | Equipment or Work plan |
+| Available budget, committed expenses, wages, meals, or medical costs | The project budget and recorded spending breakdown | Budget or permitted overview |
+| Supplier quotes, deliveries and material stock | Current quotes, recorded arrivals and available inventory | Providers |
+| Approvals, verified work, or attached documents | Role-specific review status, verified activities and uploaded references | Approvals or Roadmap |
+| Report readiness or what the contractor recorded | The latest report request and its confirmed snapshot | Reports |
+| Staffing, profile, site or history | Open project calls and role-visible account and project records | Staffing, Profile, Projects or History |
+
+Wispr Voice Interface is the configured speech-to-text path when a Wispr developer key is available. Desktop Flow dictation can enter transcripts into the focused command field. Wispr's Notetaker MCP remains a separate, explicitly authorized search over meeting notes. SonicAI handles project decisions and uses its speech output service for text-to-speech.
 
 Use `POST /projects/{id}/voice/interpret` for project-aware commands. For semantic requests, this route sends Groq up to 20 role-visible record references and up to 30 project asset names, tags, locations, and statuses along with the transcript. The client confirms every proposed project command through the normal command endpoint.
 

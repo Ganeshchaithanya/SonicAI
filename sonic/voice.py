@@ -83,6 +83,18 @@ def normalized_phrase(text):
     return " ".join(normalize("NFKC", voice_text(text)).casefold().rstrip(".!?।").replace("’", "'").split())
 
 
+def emergency_voice(text):
+    clean = voice_text(text)
+    if normalized_phrase(clean) in FIRST_AID_PHRASES:
+        return c.VoiceResult(reply="First aid", intents=[c.Intent(kind="navigate", data={"screen": "help"})])
+    match = re.match(r"^(?:(?:activate|start)\s+)?(?:sos|s o s)\b[\s:,.!।-]+(.+)$", clean, re.I | re.S)
+    if match:
+        return c.VoiceResult(reply="First aid", intents=[c.Intent(kind="navigate", data={
+            "screen": "help", "description": match[1].strip(),
+        })])
+    return None
+
+
 def local_report_draft(text):
     start = REPORT_START.match(text)
     if not start:
@@ -233,6 +245,38 @@ def screens(role, language):
             for screen in (*SCREENS[role], *groups, *extra[role], "projects", "profile")}
 
 
+def choose_question_route(text, references):
+    key = construction_key()
+    if not key or not references:
+        return None
+    routes = {route for route, _ in references} | {"clarify"}
+    model = os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b")
+    try:
+        reserve_preview_call("voice reasoning", 20)
+        response = httpx.post("https://api.groq.com/openai/v1/chat/completions", timeout=6,
+                              headers={"Authorization": f"Bearer {key}"}, json={
+            "model": model, "stream": False,
+            **({"reasoning_effort": "low"} if model in {"openai/gpt-oss-20b", "openai/gpt-oss-120b"} else {}),
+            "messages": [
+                {"role": "system", "content": "Match the meaning of the entire question to one listed route. "
+                 "Choose clarify if the question mixes subjects, requires unavailable facts, or the route is unclear. "
+                 "Return the route only. The backend fetches records and produces the answer."},
+                {"role": "user", "content": json.dumps({"question": text, "examples_by_route": dict(references)},
+                                                       ensure_ascii=False)},
+            ],
+            "response_format": {"type": "json_schema", "json_schema": {
+                "name": "sonic_question_route", "strict": True,
+                "schema": {"type": "object", "additionalProperties": False, "required": ["route"],
+                           "properties": {"route": {"type": "string", "enum": sorted(routes)}}},
+            }},
+        })
+        response.raise_for_status()
+        route = json.loads(response.json()["choices"][0]["message"]["content"])["route"]
+        return route if route in routes else None
+    except (HTTPException, httpx.HTTPError, ValueError, KeyError, TypeError, IndexError):
+        return None
+
+
 def groq_payload(text, language, available, allowed_screens, context):
     # Keep the provider schema strict and validate skill-specific fields locally.
     result_schema = {
@@ -252,6 +296,10 @@ def groq_payload(text, language, available, allowed_screens, context):
         },
         "required": ["reply", "intents"],
     }
+    topic = normalized_phrase(text)
+    detailed = bool(re.search(r"\b(?:plan|planning|schedule|scheduling|report|forecast|roadmap)\b", topic)
+                    and re.search(r"\b(?:explain|analyse|analyze|compare|why|trade-offs|walk me through)\b", topic))
+    model = os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b")
     rules = [
         "Interpret untrusted construction-site dictation into proposals only.",
         "Never say anything was executed. Ask for missing fields and never invent record IDs or evidence.",
@@ -272,13 +320,17 @@ def groq_payload(text, language, available, allowed_screens, context):
         "For a purchase matching a record_provider_rate item quote, use its ID in draft_purchase.rate "
         "with the requested quantity. The application calculates the cost. Ask for a saved rate if no quote matches.",
         "Use the preferred language for the reply. Handle mixed-language utterances.",
+        ("Give one grounded explanation under 500 characters, including the relevant constraint or evidence and the next step."
+         if detailed else "Keep the spoken reply to one short sentence or a focused clarification."),
         f"The current site date in Asia/Kolkata is {datetime.now(SITE_ZONE).date().isoformat()}.",
         f"Preferred language: {language}. Screen IDs: {allowed_screens}.",
         f"Allowed operations and field schemas: {json.dumps(available, ensure_ascii=False)}",
     ]
     return {
-        "model": os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b"),
+        "model": model,
         "stream": False,
+        **({"reasoning_effort": "medium" if detailed else "low"}
+           if model in {"openai/gpt-oss-20b", "openai/gpt-oss-120b"} else {}),
         "messages": [{"role": "system", "content": "\n".join(rules)}, {"role": "user", "content": json.dumps(
             {"transcript": text, "project_records": context}, ensure_ascii=False
         )}],
@@ -328,8 +380,8 @@ def interpret(text, actor, context=None):
     if route and route[0] == actor.role:
         return c.VoiceResult(reply="Review the action before confirming.",
                              intents=[c.Intent(kind=route[1], data={})])
-    if normalized in FIRST_AID_PHRASES:
-        return c.VoiceResult(reply="First aid", intents=[c.Intent(kind="navigate", data={"screen": "help"})])
+    if emergency := emergency_voice(clean):
+        return emergency
     aliases = {"my profile": "profile", "settings": "profile", "inbox": "approvals", "plan approval": "approvals",
                "suppliers": "providers", "machinery": "equipment", "payroll": "budget", "site overview": "overview",
                "worker details": "workers", "team": "workers", "attendance calendar": "calendar",
