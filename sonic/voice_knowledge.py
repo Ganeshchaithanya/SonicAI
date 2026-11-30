@@ -43,7 +43,13 @@ EXPLICIT_COMMAND = re.compile(
 REQUEST_CUE = re.compile(r"\b(?:am|are|can|could|did|do|does|has|have|how|is|tell|what|when|where|which|who|why|would)\b")
 CONJUNCTION = re.compile(r"\b(?:and|also|as well as)\b|और|ಮತ್ತು|மற்றும்|మరియు")
 LOCAL_QUESTION_CUE = re.compile(r"क्या|कौन|कितन|कहाँ|क्यों|ಎಷ್ಟು|ಏನು|ಯಾವ|ಎಲ್ಲಿ|ಏಕೆ|ಯೇ\s*$|என்ன|எவ்வளவு|எந்த|எங்கே|ஏன்|தா\s*$|ఎంత|ఏమి|ఏది|ఎక్కడ|ఎందుకు|ందా\s*$")
-PDF_READINESS = re.compile(r"\b(?:have|ready|available|processed|download|yet)\b")
+# These distinctions break ties between already plausible full-sentence matches.
+CONTEXT_HINTS = {
+    "reports": re.compile(r"\bpdf\b.*\b(?:ready|available|processed|yet)\b|\b(?:have|download)\b.*\bpdf\b"),
+    "attendance": re.compile(r"வந்த.*பதிவு|హాజరు.*(?:కనిపి|నమోదై)"),
+    "meal": re.compile(r"(?:சாப்பாடு|உணவு).*(?:என்ன|கிடைக்)|తినడానికి.*(?:ఏమి|ఇస్తారు)"),
+    "budget": re.compile(r"(?:నిధి|బడ్జెట్|డబ్బు).*మిగిలి"),
+}
 
 
 @dataclass(frozen=True)
@@ -232,9 +238,11 @@ def match_question(raw, role):
     if lexical:
         return QuestionMatch(visible_route(lexical, role))
     dense = semantic_scores(raw)
-    if dense and " pdf " in f" {normalized} " and PDF_READINESS.search(normalized):
-        dense = [(item, score + .025 if item.route == "reports" and score >= .84 else score)
-                 for item, score in dense]
+    if dense:
+        supported = {route for route, pattern in CONTEXT_HINTS.items() if pattern.search(normalized)}
+        if len(supported) == 1:
+            dense = [(item, score + .04 if item.route in supported and score >= .86 else score)
+                     for item, score in dense]
     route = best_route(dense, .81, .033) if dense else None
     if route:
         return QuestionMatch(visible_route(route, role))

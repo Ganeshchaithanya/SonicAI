@@ -272,6 +272,8 @@ class VerticalSlice(unittest.TestCase):
             ("contractor", "How much are the normal wage payments booked in the ledger?", "regular_pay"),
             ("worker", "मेरी उपस्थिति सिस्टम में दिखाई देती है क्या?", "attendance"),
             ("worker", "ನಾನು ಕೆಲಸಕ್ಕೆ ಬಂದದ್ದು ದಾಖಲೆಯಲ್ಲಿ ಕಂಡುಬರುತ್ತದೆಯೇ?", "attendance"),
+            ("worker", "எனக்கு மதிய சாப்பாடு என்ன கிடைக்கும்?", "meal"),
+            ("worker", "నా హాజరు వ్యవస్థలో కనిపిస్తోందా?", "attendance"),
             ("engineer", "Does the report from the last site shift have a PDF yet?", "reports"),
             ("worker", "How much are the normal wage payments booked in the ledger?", "unavailable"),
             ("contractor", "What is the capital of Brazil?", "unknown"),
