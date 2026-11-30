@@ -15,6 +15,7 @@ from pydantic import ValidationError
 from . import contracts as c
 from .local_speech import microphone_pcm, model_path, transcribe_locally
 from .operations import SCREENS, SITE_ZONE, SKILLS
+from .provider_limits import reserve_preview_call
 
 LABELS = {
     "today": ("Today", "आज", "ಇಂದು", "இன்று", "ఈ రోజు"),
@@ -155,9 +156,9 @@ def construction_key():
 def microphone_provider():
     if os.environ.get("WISPR_FLOW_API_KEY"):
         return "wispr"
-    if construction_key():
-        return "groq"
-    return "local" if model_path() else None
+    if model_path():
+        return "local"
+    return "groq" if construction_key() else None
 
 
 def spoken_rupees(paise):
@@ -186,9 +187,12 @@ def transcribe(audio, mime, language):
             if exc.status_code == 502 and model_path():
                 return transcribe_locally(audio, mime, language)
             raise
+    if model_path():
+        return transcribe_locally(audio, mime, language)
     key = construction_key()
     if not key:
-        return transcribe_locally(audio, mime, language)
+        raise HTTPException(503, "Microphone transcription is not configured")
+    reserve_preview_call("speech transcription", 24)
     try:
         response = httpx.post("https://api.groq.com/openai/v1/audio/transcriptions",
                               headers={"Authorization": f"Bearer {key}"},
@@ -200,13 +204,12 @@ def transcribe(audio, mime, language):
             raise HTTPException(422, "No speech was detected")
         return text[:4000]
     except (httpx.HTTPError, ValueError, KeyError, AttributeError) as exc:
-        if model_path() and mime == "audio/wav":
-            return transcribe_locally(audio, mime, language)
         raise HTTPException(502, "Microphone transcription is unavailable") from exc
 
 
 def transcribe_with_wispr(audio, mime, language, key):
     microphone_pcm(audio, mime)
+    reserve_preview_call("speech transcription", 24)
     try:
         response = httpx.post("https://platform-api.wisprflow.ai/api/v1/dash/api",
                               headers={"Authorization": f"Bearer {key}"},
@@ -366,6 +369,7 @@ def interpret(text, actor, context=None):
     payload = groq_payload(clean, actor.language, {
         kind: schema.model_json_schema() for kind, schema in allowed.items()
     }, allowed_screens, context or [])
+    reserve_preview_call("voice reasoning", 20)
     try:
         response = httpx.post("https://api.groq.com/openai/v1/chat/completions",
                               headers={"Authorization": f"Bearer {key}"}, json=payload, timeout=20)

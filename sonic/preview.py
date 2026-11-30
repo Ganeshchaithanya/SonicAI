@@ -11,6 +11,7 @@ from uuid import uuid4
 
 def serve(port, folder, host="127.0.0.1"):
     os.environ["DATABASE_URL"] = "sqlite:///" + (Path(folder) / "preview.db").as_posix()
+    os.environ["SONIC_PREVIEW_LIMITS"] = "1"
     import uvicorn
     from fastapi import HTTPException, Request, Response
 
