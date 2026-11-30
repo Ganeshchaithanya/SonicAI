@@ -43,6 +43,14 @@ PATTERNS = {name: concept_patterns(terms) for name, terms in CONCEPTS.items()}
 CHANGE_REQUEST = concept_patterns(("approve", "reject", "record", "delete", "create", "update", "place an order",
                                    "request", "cancel", "mark", "start", "stop", "schedule a", "set", "submit"))
 
+SCHEDULE_REVIEW = concept_patterns(("push", "move", "reschedule", "defer", "hold", "postpone", "delay"))
+SITE_ACTIVITY = concept_patterns(("pour", "cast", "concrete", "mixer", "excavator", "crane", "hoist", "blockwork", "masonry"))
+CONDITIONAL_SHIFT = concept_patterns(("until", "after", "instead", "unavailable", "cleared", "down", "broken"))
+
+
+def equipment_schedule_review(text):
+    return all(pattern.search(text) for pattern in (SCHEDULE_REVIEW, SITE_ACTIVITY, CONDITIONAL_SHIFT))
+
 
 def semantic_question(text, original, role):
     if CHANGE_REQUEST.search(text):

@@ -220,12 +220,12 @@ async def search(request, user, query):
             token = grant.access
         async with mcp_session(token) as session:
             listing = await session.list_tools()
-            tool = next((tool for tool in listing.tools if tool.name.lower().replace("-", "_") in
-                         {"search_meetings", "wispr_flow_search_meetings", "wispr_flow_mcp_search_meetings"}), None)
+            tool = next((entry for entry in listing.tools if entry.name.lower().replace("-", "_").endswith(
+                ("search_meetings", "search_notetaker_meetings"))), None)
             if not tool:
                 raise HTTPException(503, "Meeting search is unavailable for this Wispr Flow account.")
             fields = tool.inputSchema.get("properties", {})
-            term = next((name for name in ("query", "search_query", "keywords") if name in fields), None)
+            term = next((name for name in ("query", "search_query", "keywords", "q") if name in fields), None)
             if not term:
                 raise HTTPException(502, "Wispr Flow returned an unsupported meeting search tool.")
             args = {term: query}

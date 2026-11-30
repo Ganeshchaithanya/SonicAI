@@ -26,9 +26,10 @@ from .voice import (
     normalized_phrase, screens, spoken_rupees, synthesize, transcribe,
 )
 from .report_pdf import ReportFontUnavailable, render_summary
-from .voice_routing import semantic_question
+from .voice_routing import equipment_schedule_review, semantic_question
 from .workforce import meal_preference, meal_status, overtime_status
 from .equipment import equipment_state, site_day
+from .first_aid import PHOTO_LIMIT, PHOTO_TYPES, photo_prompt, photo_provider
 from .pricing import active_rates, meal_commitment
 from .scheduling import active_allocations, activity_readiness, inventory, qualification_index, recommend, roster, verified_activities
 
@@ -119,6 +120,7 @@ def profile(actor, db):
             "trade": details.trade if details else None, "region": details.region if details else None,
             "directory_listed": db.get(WorkerListing, actor.id) is not None if actor.role == "worker" else False,
             "microphone_transcription": bool(provider), "microphone_provider": provider,
+            "first_aid_photo_review": bool(photo_provider()),
             "screens": screens(actor.role, actor.language)}
 
 
@@ -193,6 +195,8 @@ def project_voice(project_id: UUID, body: c.Transcript, actor: Actor, db: DB):
     project = authorize(db, actor, str(project_id))
     records = events(db, project.id)
     normalized = normalized_phrase(body.text)
+    if actor.role in {"contractor", "engineer"} and equipment_schedule_review(normalized):
+        return speak_work_recommendation(project, project_id, actor, db, records, body.text, conditional=True)
     query = local_question(body.text) or semantic_question(normalized, body.text, actor.role)
     present = normalized in PRESENT_PHRASES
     if actor.role == "worker" and (query == "attendance" or present and active_shift(records, actor.id)):
@@ -278,7 +282,7 @@ def worker_voice_answer(query, actor, records):
     return voice_answer("You have no open overtime offer today.", "overtime")
 
 
-def speak_work_recommendation(project, project_id, actor, db, records, transcript):
+def speak_work_recommendation(project, project_id, actor, db, records, transcript, *, conditional=False):
     if project_status(records) != "active":
         return voice_answer("This project is not active.", "today" if actor.role == "worker" else "overview")
     if actor.role == "worker":
@@ -302,7 +306,14 @@ def speak_work_recommendation(project, project_id, actor, db, records, transcrip
     phrase = normalized_phrase(transcript)
     planning_day = today if any(word in phrase for word in ("today", "आज", "ಇಂದು", "இன்று", "ఈ రోజు")) else today + timedelta(days=1)
     result = recommend(db, project, records, planning_day.isoformat(), SITE_ZONE, spent(records))
-    if result["proposed"]:
+    if conditional:
+        held = [task for task in result["blocked"] + result["committed"] if task["blocks"]["equipment"]]
+        reply = (f"Equipment hold: {held[0]['title']}. Recheck after verified clearance." if held
+                 else "Review the current equipment and crew constraints before changing the schedule.")
+        if result["proposed"]:
+            reply += f" Feasible alternative: {result['proposed'][0]['title']}."
+        reply += " Review the proposal in the work plan."
+    elif result["proposed"]:
         reply = "Recommended work: " + result["proposed"][0]["title"]
     elif result["blocked"]:
         reply = "Some work is on hold. Check the work plan for the reasons."
@@ -335,6 +346,27 @@ async def microphone_transcription(request: Request, actor: Actor):
     if not audio:
         fail(422, "Record a command first")
     return {"text": await run_in_threadpool(transcribe, bytes(audio), mime, actor.language)}
+
+
+@app.post("/first-aid/photo-prompt")
+async def first_aid_photo_prompt(request: Request, response: Response, actor: Actor):
+    from starlette.concurrency import run_in_threadpool
+
+    response.headers["Cache-Control"] = "no-store"
+    if request.headers.get("x-sonic-photo-consent") != "yes":
+        fail(422, "Confirm photo review before uploading.")
+    mime = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if mime not in PHOTO_TYPES:
+        fail(415, "Use a JPEG, PNG or WebP photo.")
+    key = photo_provider()
+    if not key:
+        return {"prompt": "check_in_person"}
+    image = bytearray()
+    async for chunk in request.stream():
+        if len(image) + len(chunk) > PHOTO_LIMIT:
+            fail(413, "The photo is too large for review.")
+        image.extend(chunk)
+    return {"prompt": await run_in_threadpool(photo_prompt, bytes(image), mime, key)}
 
 
 @app.get("/projects")

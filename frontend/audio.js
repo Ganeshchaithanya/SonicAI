@@ -25,7 +25,7 @@ export function pcmWav(samples){
   return new Blob([bytes],{type:'audio/wav'});
 }
 
-export async function recordingForWispr(blob){
+export async function recordingToPcm(blob){
   const Context=window.AudioContext||window.webkitAudioContext;
   const Offline=window.OfflineAudioContext||window.webkitOfflineAudioContext;
   const decoder=new Context();
@@ -43,7 +43,7 @@ export async function recordingForWispr(blob){
   }
 }
 
-export function finishOnSilence(stream,finish){
+export function finishOnSilence(stream,finish,onVoice=()=>{}){
   const Context=window.AudioContext||window.webkitAudioContext;
   if(!Context)return;
   const context=new Context();
@@ -56,7 +56,7 @@ export function finishOnSilence(stream,finish){
   function check(now){
     analyser.getFloatTimeDomainData(samples);
     const power=samples.reduce((sum,level)=>sum+level*level,0)/samples.length;
-    if(power>0.000225)lastVoice=now;
+    if(power>0.0001){lastVoice=now;onVoice();}
     if(lastVoice&&now-lastVoice>1000){finish();return;}
     frame=requestAnimationFrame(check);
   }

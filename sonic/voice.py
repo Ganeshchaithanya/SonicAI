@@ -2,9 +2,7 @@ import base64
 import json
 import os
 import re
-import wave
 from datetime import datetime
-from io import BytesIO
 from pathlib import Path
 from subprocess import DEVNULL, SubprocessError, run
 from tempfile import TemporaryDirectory
@@ -15,6 +13,7 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from . import contracts as c
+from .local_speech import microphone_pcm, model_path, transcribe_locally
 from .operations import SCREENS, SITE_ZONE, SKILLS
 
 LABELS = {
@@ -154,7 +153,11 @@ def construction_key():
 
 
 def microphone_provider():
-    return "wispr" if os.environ.get("WISPR_FLOW_API_KEY") else "groq" if construction_key() else None
+    if os.environ.get("WISPR_FLOW_API_KEY"):
+        return "wispr"
+    if construction_key():
+        return "groq"
+    return "local" if model_path() else None
 
 
 def spoken_rupees(paise):
@@ -177,10 +180,15 @@ def spoken_rupees(paise):
 def transcribe(audio, mime, language):
     wispr_key = os.environ.get("WISPR_FLOW_API_KEY")
     if wispr_key:
-        return transcribe_with_wispr(audio, mime, language, wispr_key)
+        try:
+            return transcribe_with_wispr(audio, mime, language, wispr_key)
+        except HTTPException as exc:
+            if exc.status_code == 502 and model_path():
+                return transcribe_locally(audio, mime, language)
+            raise
     key = construction_key()
     if not key:
-        raise HTTPException(503, "Microphone transcription is not configured")
+        return transcribe_locally(audio, mime, language)
     try:
         response = httpx.post("https://api.groq.com/openai/v1/audio/transcriptions",
                               headers={"Authorization": f"Bearer {key}"},
@@ -192,22 +200,13 @@ def transcribe(audio, mime, language):
             raise HTTPException(422, "No speech was detected")
         return text[:4000]
     except (httpx.HTTPError, ValueError, KeyError, AttributeError) as exc:
+        if model_path() and mime == "audio/wav":
+            return transcribe_locally(audio, mime, language)
         raise HTTPException(502, "Microphone transcription is unavailable") from exc
 
 
 def transcribe_with_wispr(audio, mime, language, key):
-    try:
-        if mime != "audio/wav":
-            raise ValueError("Expected WAV")
-        with wave.open(BytesIO(audio)) as wav:
-            if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) != (1, 2, 16_000):
-                raise ValueError("Expected 16 kHz mono PCM")
-            frames = wav.getnframes()
-            if not 0 < frames <= 240_000 or len(wav.readframes(frames)) != frames * 2:
-                raise ValueError("Invalid WAV duration")
-    except (wave.Error, EOFError, ValueError) as exc:
-        raise HTTPException(422, "Wispr Flow requires a short 16 kHz microphone recording.") from exc
-
+    microphone_pcm(audio, mime)
     try:
         response = httpx.post("https://platform-api.wisprflow.ai/api/v1/dash/api",
                               headers={"Authorization": f"Bearer {key}"},

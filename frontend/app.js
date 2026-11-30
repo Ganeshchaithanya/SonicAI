@@ -1,7 +1,8 @@
 import {icon,navIcons,esc,words,money,time,dateAt,dateLabel,eventTitle,initials,status,button,row,panel,empty,actionLabels,translate} from './ui.js';
 import {localize} from './locales.js';
 import {applyVoiceValue, findVoiceTarget, normalizeVoice, voiceInstruction, wakePrefix} from './voice-controls.js';
-import {finishOnSilence, recordingForWispr} from './audio.js';
+import {finishOnSilence, recordingToPcm} from './audio.js';
+import {aidPhotoQuestion, aidSources, firstAidCopy, firstAidTopic, isInjuryDescription} from './first-aid.js';
 
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
@@ -698,6 +699,8 @@ async function wisprDialog(query=''){
       'Wispr Flow needs a configured callback URL.')+'</p>'+
     (integration.enabled?'<div class="actions">'+button('Connect Wispr Flow','data-wispr-connect','','primary')+'</div>':'');
   showDialog('Wispr Flow MCP',body);
+  const connect=dialog.querySelector('[data-wispr-connect]');
+  if(connect)connect.dataset.query=query;
   if(query&&integration.connected){
     const form=dialog.querySelector('#wispr-search');
     form.elements.query.value=query;
@@ -731,12 +734,24 @@ async function searchWisprMeetings(form){
     }
   });
 }
-async function beginWispr(){
+async function beginWispr(query){
   const result=await api('/integrations/wispr/connect',{method:'POST'});
   showDialog('Wispr Flow MCP','<p class="muted small">Sign in and approve access in the Wispr Flow tab. Then return here.</p>'+
-    '<div class="actions"><a class="button primary" target="_blank" rel="noopener noreferrer" href="'+
+    '<div class="actions"><a class="button primary" data-wispr-continue target="_blank" rel="noopener noreferrer" href="'+
     esc(result.authorization_url)+'">'+esc(tr('Continue to Wispr Flow'))+'</a>'+
     button('Check connection','data-wispr')+'</div>');
+  const continuation=dialog.querySelector('[data-wispr-continue]');
+  dialog.querySelector('[data-wispr]').dataset.query=query;
+  continuation.addEventListener('click',async()=>{
+    for(let attempt=0;attempt<30;attempt++){
+      await new Promise(resolve=>setTimeout(resolve,3000));
+      if(!continuation.isConnected||!dialog.open)return;
+      try{
+        const integration=await api('/integrations/wispr');
+        if(integration.connected&&continuation.isConnected&&dialog.open){await wisprDialog(query);return;}
+      }catch{ /* The manual check stays available after network failures. */ }
+    }
+  },{once:true});
 }
 const profileSchema={
   properties:{name:{type:'string',minLength:1,maxLength:100},trade:{type:'string',maxLength:120},
@@ -767,24 +782,41 @@ function help(){
   return '<div class="stack">'+panel('First aid · SOS','<p class="notice">For serious injury or immediate danger in India, call 112 now. Give the exact site location and follow the dispatcher’s instructions.</p><div class="actions"><a class="button urgent" href="tel:112">Call 112</a><a class="button" href="https://www.mha.gov.in/emergency-response-support-system-erss" target="_blank" rel="noopener">Emergency service</a></div>')+
     panel('Describe what happened','<form id="aid-form" class="form-grid"><label class="field">Describe the injury<textarea name="description" placeholder="Dictate with Wispr Flow or type what happened"></textarea></label>'+
       '<label class="field">Attach a photo for your reference<input id="aid-photo" type="file" accept="image/*" capture="environment"></label>'+
-      '<div id="aid-preview"></div><p class="muted small">The photo stays on this device. Guidance is based on the description or topic you select.</p>'+
+      '<div id="aid-preview"></div><p id="aid-photo-question" class="notice" hidden aria-live="polite"></p>'+
+      '<p class="muted small">Describe what you see for first-aid guidance.</p>'+
+      (state.me?.first_aid_photo_review?'<div class="actions">'+button('Send photo to Groq for review','data-aid-photo-review','image','small')+'</div>':'')+
       '<div class="actions"><button type="submit" class="button primary">Show first-aid guidance</button></div></form>'+
       '<div class="actions aid-topics">'+button('Heavy bleeding','data-aid="bleeding"','','small')+
       button('Unresponsive','data-aid="unresponsive"','','small')+'</div><div id="aid-answer" aria-live="polite"></div>')+'</div>';
 }
 function showAid(topic){
-  const tips={
-    bleeding:['Heavy bleeding','Call 112 if bleeding is severe. If it is safe to help, press firmly on the wound with a clean cloth or dressing while waiting for help. Follow the dispatcher’s instructions.','https://www.redcross.org/take-a-class/resources/learn-first-aid/bleeding-life-threatening-external'],
-    unresponsive:['Unresponsive person','Call 112 immediately. Tell the dispatcher whether the person is breathing normally and follow their instructions.','https://cpr.heart.org/en/resuscitation%20science/2024-first-aid-guidelines/'],
-    general:['Get first-aid help','If anyone is seriously injured, having difficulty breathing, unresponsive, or bleeding heavily, call 112 immediately. Make sure the scene is safe before approaching.','https://cpr.heart.org/en/resuscitation%20science/2024-first-aid-guidelines/']
-  };
-  const [title,text,source]=tips[topic]||tips.general;
+  const copy=firstAidCopy(uiLanguage());
+  const [title,text]=copy[topic]||copy.general;
   const answer=document.querySelector('#aid-answer');
   if(answer){
-    answer.innerHTML='<div class="notice"><strong>'+title+'</strong><p>'+text+'</p><div class="actions">'+
-      '<a href="'+source+'" target="_blank" rel="noopener">First-aid source</a></div></div>';
+    answer.innerHTML='<div class="notice"><strong>'+esc(title)+'</strong><p>'+esc(text)+'</p><div class="actions">'+
+      '<a href="'+aidSources[topic]+'" target="_blank" rel="noopener">'+esc(copy.source)+'</a></div></div>';
     speakReply(text);
   }
+}
+
+function askAboutPhoto(hint='check_in_person',speak=false){
+  const question=document.querySelector('#aid-photo-question');
+  if(!question)return;
+  question.hidden=false;
+  question.textContent=aidPhotoQuestion(uiLanguage(),hint);
+  if(speak)speakReply(question.textContent);
+}
+
+async function reviewAidPhoto(){
+  const photo=document.querySelector('#aid-photo')?.files[0];
+  if(!photo){flash('Attach a photo to review it.');return;}
+  const response=await fetch('/first-aid/photo-prompt',{method:'POST',body:photo,
+    headers:{Authorization:'Bearer '+state.token,'Content-Type':photo.type,'X-Sonic-Photo-Consent':'yes'}});
+  const result=await response.json();
+  if(document.querySelector('#aid-photo')?.files[0]!==photo)return;
+  askAboutPhoto(result.prompt,true);
+  if(!response.ok)flash(result.detail);
 }
 function showDialog(title,html,{voiceOnly=false}={}){
   if(dialog.open)dialog.close();
@@ -1093,6 +1125,24 @@ function remoteSpeechAvailable(){
   return state.me?.microphone_transcription&&window.MediaRecorder&&navigator.mediaDevices?.getUserMedia;
 }
 
+function microphoneRecorder(stream){
+  const mimeType=['audio/webm','audio/mp4','audio/ogg'].find(type=>MediaRecorder.isTypeSupported(type));
+  return mimeType?new MediaRecorder(stream,{mimeType}):new MediaRecorder(stream);
+}
+
+async function transcribeRecording(parts, mimeType, signal){
+  const recording=await recordingToPcm(new Blob(parts,{type:mimeType}));
+  const response=await fetch('/voice/transcribe',{method:'POST',signal,
+    headers:{Authorization:'Bearer '+state.token,'Content-Type':recording.type},body:recording});
+  const result=await response.json();
+  if(!response.ok){
+    const error=new Error(result.detail||'Transcription failed.');
+    error.status=response.status;
+    throw error;
+  }
+  return result.text;
+}
+
 function voiceDialog({start=false, transcript='', auto=false}={}){
   showDialog(tr('Voice command'),'<form id="voice-form" class="voice-form-controls">'+
     '<p class="muted small" id="mic-status" role="status">'+esc(tr('Speak now'))+'</p>'+
@@ -1120,7 +1170,7 @@ function voiceDialog({start=false, transcript='', auto=false}={}){
       form.querySelector('#heard-text').textContent=text;
       if(await runVoiceInstruction(text))return;
       const aid=state.tab==='help'&&document.querySelector('#aid-form');
-      if(aid&&/bleeding|unresponsive|unconscious|not breathing|injur(?:ed|y)|wound|खून|चोट|ರಕ್ತ|ಗಾಯ|இரத்தம்|காயம்|రక్తం|గాయం/iu.test(text)){
+      if(aid&&isInjuryDescription(text)){
         dialog.close();
         aid.elements.description.value=text;
         aid.requestSubmit();
@@ -1283,6 +1333,7 @@ async function listen(text){
 }
 let directCapture=null;
 let wakeCapture=null;
+let handsFreeCapture=null;
 let wakeUntil=0;
 let voiceRecording=null;
 function updateVoiceStatus(form,message){
@@ -1323,17 +1374,14 @@ async function recordAudio(trigger,form){
   stopSpeech();
   stopWake();
   const input=voiceField(form);
-  const useWispr=state.me.microphone_provider==='wispr';
   trigger.disabled=true;
-  const capture={form};
+  const capture={form,request:new AbortController()};
   voiceRecording=capture;
   try{
     const stream=await navigator.mediaDevices.getUserMedia({audio:true});
     capture.stream=stream;
     if(!form.isConnected||voiceRecording!==capture){stream.getTracks().forEach(track=>track.stop());return;}
-    const mime=['audio/webm','audio/mp4','audio/ogg'].find(type=>MediaRecorder.isTypeSupported(type));
-    if(!mime)throw new Error('This browser does not provide a supported recording format.');
-    const recorder=new MediaRecorder(stream,{mimeType:mime});
+    const recorder=microphoneRecorder(stream);
     capture.recorder=recorder;
     const chunks=[];
     recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
@@ -1346,15 +1394,9 @@ async function recordAudio(trigger,form){
         trigger.disabled=true;
         micState(trigger,false);
         updateVoiceStatus(form,'Transcribing…');
-        let recording=new Blob(chunks,{type:mime});
-        if(useWispr)recording=await recordingForWispr(recording);
+        const transcript=await transcribeRecording(chunks,recorder.mimeType,capture.request.signal);
         if(voiceRecording!==capture||!form.isConnected)return;
-        const response=await fetch('/voice/transcribe',{method:'POST',
-          headers:{Authorization:'Bearer '+state.token,'Content-Type':recording.type},body:recording});
-        const result=await response.json();
-        if(!response.ok)throw new Error(result.detail||'Transcription failed.');
-        if(voiceRecording!==capture||!form.isConnected)return;
-        input.value=result.text;
+        input.value=transcript;
         form.requestSubmit();
       }catch(e){
         if(form.isConnected&&voiceRecording===capture)voiceCaptureError(form,e);
@@ -1393,14 +1435,20 @@ function dictate(form,button){
   };
   recognizer.onresult=e=>{
     if(!form.isConnected)return;
+    producedTranscript=true;
     input.value=e.results[0][0].transcript;
     form.requestSubmit();
   };
+  let producedTranscript=false, captureFailed=false;
   const finish=()=>{
     if(directCapture===recognizer)directCapture=null;
     micState(button,false);
+    if(!producedTranscript&&!captureFailed&&form.isConnected&&dialog.open){
+      voiceCaptureError(form,new Error('I did not hear anything. Try speaking again.'));
+    }
   };
   recognizer.onerror=event=>{
+    captureFailed=true;
     if(!form.isConnected||event.error==='aborted')return;
     const message=event.error==='no-speech'?'I did not hear anything. Try speaking again.':
       'Microphone input is unavailable. You can dictate with Wispr Flow into the text field.';
@@ -1415,9 +1463,92 @@ function stopWake(){
   const active=wakeCapture;
   wakeCapture=null;
   if(active)active.abort();
+  const capture=handsFreeCapture;
+  handsFreeCapture=null;
+  if(capture){
+    capture.request.abort();
+    capture.monitor?.();
+    clearTimeout(capture.timer);
+    if(capture.recorder?.state==='recording')capture.recorder.stop();
+    capture.stream?.getTracks().forEach(track=>track.stop());
+  }
 }
+
+async function handleWakeTranscript(heard){
+  if(window.speechSynthesis?.speaking||spokenAudio&&!spokenAudio.paused)return;
+  const match=heard.match(wakePrefix);
+  if(match)wakeUntil=Date.now()+9000;
+  else if(Date.now()>wakeUntil)return;
+  const command=match?heard.slice(match[0].length).trim():heard;
+  if(!command){flash('Listening for your command…');return;}
+  if(!match&&dialog.dataset.quickConfirm==='yes'){
+    const confirmation=voiceInstruction(command,uiLanguage(),{shortConfirmation:true});
+    if(!['confirm','cancel'].includes(confirmation?.kind))return;
+  }
+  wakeUntil=0;
+  if(normalizeVoice(command)==='stop listening'){stopWake();render();return;}
+  if(await runVoiceInstruction(command))return;
+  if(dialog.open&&!dialog.querySelector('#voice-form')){
+    flash('Use an instruction for this form, or say cancel.');
+    return;
+  }
+  voiceDialog({transcript:command,auto:true});
+}
+
+async function recordHandsFree(){
+  const capture={request:new AbortController()};
+  handsFreeCapture=capture;
+  state.wakeEnabled=true;
+  render();
+  const active=()=>handsFreeCapture===capture;
+  const failed=()=>{
+    if(!active())return;
+    stopWake();
+    render();
+    flash('Wake phrase paused. Check microphone access or use Wispr Flow to dictate.');
+  };
+  try{
+    capture.stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    if(!active()){capture.stream.getTracks().forEach(track=>track.stop());return;}
+    capture.stream.getAudioTracks().forEach(track=>track.addEventListener('ended',failed,{once:true}));
+    const nextClip=()=>{
+      if(!active())return;
+      const recorder=microphoneRecorder(capture.stream);
+      capture.recorder=recorder;
+      const chunks=[];
+      let heardVoice=false;
+      const startingPlayback=speechPlayback;
+      const finish=()=>{if(recorder.state==='recording')recorder.stop();};
+      recorder.ondataavailable=event=>{if(event.data.size)chunks.push(event.data);};
+      recorder.onerror=failed;
+      recorder.onstop=async()=>{
+        clearTimeout(capture.timer);
+        capture.monitor?.();
+        capture.monitor=null;
+        if(!active())return;
+        try{
+          if(heardVoice&&startingPlayback===speechPlayback&&chunks.length){
+            const transcript=await transcribeRecording(chunks,recorder.mimeType,capture.request.signal);
+            if(active())await handleWakeTranscript(transcript.trim());
+          }
+        }catch(error){
+          if(error.status!==422&&error.name!=='AbortError'){failed();return;}
+        }
+        try{nextClip();}catch{failed();}
+      };
+      recorder.start();
+      capture.monitor=finishOnSilence(capture.stream,finish,()=>{
+        if(!spokenAudio&&!window.speechSynthesis?.speaking)heardVoice=true;
+      });
+      capture.timer=setTimeout(finish,8000);
+    };
+    nextClip();
+  }catch{failed();}
+}
+
 function toggleWake(){
   if(state.wakeEnabled){stopWake();render();return;}
+  if(remoteSpeechAvailable()){stopSpeech();void recordHandsFree();return;}
   const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!Recognition){flash('Wake phrase is unavailable in this browser. Use Wispr Flow in the transcript field.');return;}
   stopSpeech();
@@ -1427,28 +1558,9 @@ function toggleWake(){
   wakeCapture=recognizer;
   state.wakeEnabled=true;
   recognizer.onresult=async e=>{
-    if(window.speechSynthesis?.speaking||spokenAudio&&!spokenAudio.paused)return;
     for(let index=e.resultIndex;index<e.results.length;index++){
       const result=e.results[index];
-      if(!result.isFinal)continue;
-      const heard=result[0].transcript.trim();
-      const match=heard.match(wakePrefix);
-      if(match)wakeUntil=Date.now()+9000;
-      else if(Date.now()>wakeUntil)continue;
-      const command=match?heard.slice(match[0].length).trim():heard;
-      if(!command){flash('Listening for your command…');continue;}
-      if(!match&&dialog.dataset.quickConfirm==='yes'){
-        const confirmation=voiceInstruction(command,uiLanguage(),{shortConfirmation:true});
-        if(!['confirm','cancel'].includes(confirmation?.kind))continue;
-      }
-      wakeUntil=0;
-      if(normalizeVoice(command)==='stop listening'){stopWake();render();return;}
-      if(await runVoiceInstruction(command))continue;
-      if(dialog.open&&!dialog.querySelector('#voice-form')){
-        flash('Use an instruction for this form, or say cancel.');
-        continue;
-      }
-      voiceDialog({transcript:command,auto:true});
+      if(result.isFinal&&state.wakeEnabled)await handleWakeTranscript(result[0].transcript.trim());
     }
   };
   recognizer.onerror=e=>{
@@ -1472,6 +1584,7 @@ dialog.addEventListener('close',()=>{
   if(voiceRecording&&(!voiceRecording.form.isConnected||!dialog.open&&dialog.contains(voiceRecording.form))){
     const capture=voiceRecording;
     voiceRecording=null;
+    capture.request.abort();
     clearTimeout(capture.timer);
     capture.stopMonitoring?.();
     if(capture.recorder?.state==='recording')capture.recorder.stop();
@@ -1553,6 +1666,10 @@ async function uiClick(event){
       setTimeout(()=>URL.revokeObjectURL(url),30000);
     }
     else if(d.sos!==undefined){stopWake();await go('help');success('First aid opened');}
+    else if(d.aidPhotoReview!==undefined){
+      el.disabled=true;
+      try{await reviewAidPhoto();}finally{el.disabled=false;}
+    }
     else if(d.aid)showAid(d.aid);
     else if(d.calendarDate){state.calendarDay=d.calendarDate;render();}
     else if(d.worker!==undefined){state.workerFilter=d.worker;render();}
@@ -1561,10 +1678,10 @@ async function uiClick(event){
       await api('/integrations/wispr',{method:'DELETE'}).catch(()=>{});
       state.seq++;stopWake();stopLocation();state.token='';state.me=null;sessionStorage.removeItem('sonic-preview-role');loginPage();
     }
-    else if(d.wispr!==undefined)await wisprDialog();
+    else if(d.wispr!==undefined)await wisprDialog(d.query||'');
     else if(d.wisprConnect!==undefined){
       el.disabled=true;
-      try{await beginWispr();}finally{el.disabled=false;}
+      try{await beginWispr(d.query||'');}finally{el.disabled=false;}
     }
     else if(d.wisprDisconnect!==undefined){
       const result=await api('/integrations/wispr',{method:'DELETE'});
@@ -1626,6 +1743,8 @@ document.addEventListener('change',async e=>{
     const preview=document.querySelector('#aid-preview');
     state.aidPhoto=image?.type.startsWith('image/')?URL.createObjectURL(image):null;
     if(preview)preview.innerHTML=state.aidPhoto?'<img class="aid-photo" src="'+esc(state.aidPhoto)+'" alt="Selected incident photo">':'';
+    if(state.aidPhoto)askAboutPhoto();
+    else document.querySelector('#aid-photo-question').hidden=true;
   }
   else if(el.id==='history-category'){state.history=el.value;await load();}
   else if(el.matches('.schedule-day')&&el.value){state.scheduleDay=el.value;await load();}
@@ -1666,9 +1785,9 @@ document.addEventListener('submit',async e=>{
   }
   if(form.id==='aid-form'){
     e.preventDefault();
-    const text=form.elements.description.value.toLowerCase();
-    showAid(/\b(unresponsive|unconscious|not breathing)\b/.test(text)?'unresponsive':
-      /\b(bleeding heavily|heavy bleeding|severe bleeding|blood spurting)\b/.test(text)?'bleeding':'general');
+    const text=form.elements.description.value.trim();
+    if(!text&&state.aidPhoto)askAboutPhoto('check_in_person',true);
+    else showAid(firstAidTopic(text));
   }
   if(form.id==='language-form'){e.preventDefault();await withForm(form,()=>changeLanguage(form.elements.language.value));}
 });

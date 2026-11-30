@@ -14,6 +14,7 @@ from uuid import uuid4
 
 import httpx
 from fastapi.testclient import TestClient
+from PIL import Image
 from sqlalchemy import create_engine
 
 from sonic.api import app
@@ -650,6 +651,13 @@ class VerticalSlice(unittest.TestCase):
         self.assertEqual(result["proposed"][0]["activity"], masonry)
         self.assertIn("passing inspection required", result["blocked"][0]["blocks"]["equipment"][asset])
         self.assertEqual(result["blocked"][0]["blocks"]["qualified_operator_required"], [asset])
+        scenario = self.call("POST", root + "/voice/interpret", "owner", body={
+            "text": "Push tomorrow's slab pour until the mixer is cleared. Keep the crew on blockwork until then.",
+        }).json()
+        self.assertEqual(scenario["intents"], [{"kind": "navigate", "data": {"screen": "plans", "day": shift}}])
+        self.assertIn("Cast entrance slab", scenario["reply"])
+        self.assertIn("Complete independent blockwork", scenario["reply"])
+        self.assertEqual(self.call("GET", recommendations, "owner").json()["committed"], [])
         inspection = {"asset": asset, "result": "passed", "certificate": "INS-102", "valid_through": validity}
         self.command(root, "owner", "inspect_equipment", inspection)
         self.command(root, "owner", "verify_operator", {
@@ -733,6 +741,28 @@ class VerticalSlice(unittest.TestCase):
         self.assertEqual(self.call("GET", root + "/screens/plans", "owner").json()["project_status"], "incomplete")
         self.call("GET", path, "owner")
         self.command(root, "owner", "record_material", movement, 409)
+
+    def test_optional_first_aid_photo_only_returns_a_follow_up(self):
+        auth = {"Authorization": "Bearer " + self.users["worker"][1], "Content-Type": "image/png"}
+        route = "/first-aid/photo-prompt"
+        sample = BytesIO()
+        Image.new("RGB", (4, 4)).save(sample, format="PNG")
+        with patch.dict(os.environ, {"SONIC_FIRST_AID_GROQ_API_KEY": ""}):
+            self.assertEqual(self.client.post(route, headers=auth, content=sample.getvalue()).status_code, 422)
+            consent = {**auth, "X-Sonic-Photo-Consent": "yes"}
+            response = self.client.post(route, headers=consent, content=sample.getvalue())
+            self.assertEqual(response.json(), {"prompt": "check_in_person"})
+        response = httpx.Response(200, request=httpx.Request("POST", "https://api.groq.com"), json={
+            "choices": [{"message": {"content": '{"prompt":"check_wound"}'}}],
+        })
+        with (patch.dict(os.environ, {"SONIC_FIRST_AID_GROQ_API_KEY": "mock-photo-key"}),
+              patch("sonic.first_aid.httpx.post", return_value=response) as provider):
+            self.assertEqual(self.client.post(route, headers=consent, content=b"not a photo").status_code, 422)
+            result = self.client.post(route, headers=consent, content=sample.getvalue())
+            self.assertEqual(result.json(), {"prompt": "check_wound"})
+            self.assertEqual(result.headers["cache-control"], "no-store")
+            image = provider.call_args.kwargs["json"]["messages"][0]["content"][1]["image_url"]["url"]
+            self.assertTrue(image.startswith("data:image/jpeg;base64,"))
 
     @unittest.skipUnless(os.getenv("SONIC_LIVE_GROQ") == "1" and (
         os.getenv("SONIC_CONSTRUCTION_GROQ_API_KEY") or os.getenv("GROQ_API_KEY")
