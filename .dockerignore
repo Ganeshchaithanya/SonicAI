@@ -1,0 +1,9 @@
+.git
+.deps
+.venv
+.env
+.env.*
+**/__pycache__
+*.db
+tmp
+output

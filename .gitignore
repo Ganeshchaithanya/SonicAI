@@ -1,0 +1,12 @@
+.env
+.venv/
+.deps/
+__pycache__/
+*.db
+.pytest_cache/
+tmp/
+output/*
+!output/SUBMISSION.md
+!output/pdf/
+output/pdf/*
+!output/pdf/sonicai-hackathon-pitch.pdf
