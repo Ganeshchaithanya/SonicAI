@@ -14,6 +14,7 @@ const uiLanguage = () => state.me?.language||state.entryLanguage||'en-IN';
 const tr = (s) => translate(uiLanguage(),s);
 const usesDesktopDictation = () => localStorage.getItem('sonic-voice-input')!=='browser';
 const desktopDictationHint = 'Use your Wispr Flow shortcut. Your command sends when you finish.';
+const browserRecordingOptions = {audio:{autoGainControl:false}};
 const cash = (n) => money(n,state.me?.language);
 const dal = (s) => dateLabel(s,state.me?.language);
 const tbtn = (label,meta,symbol,theme) => button(tr(label),meta,symbol,theme);
@@ -1435,7 +1436,7 @@ async function recordAudio(trigger,form){
   const capture={form,request:new AbortController()};
   voiceRecording=capture;
   try{
-    const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    const stream=await navigator.mediaDevices.getUserMedia(browserRecordingOptions);
     capture.stream=stream;
     if(!form.isConnected||voiceRecording!==capture){stream.getTracks().forEach(track=>track.stop());return;}
     const recorder=microphoneRecorder(stream);
@@ -1565,7 +1566,7 @@ async function recordHandsFree(){
     flash('Wake phrase paused. Check microphone access or use Wispr Flow to dictate.');
   };
   try{
-    capture.stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    capture.stream=await navigator.mediaDevices.getUserMedia(browserRecordingOptions);
     if(!active()){capture.stream.getTracks().forEach(track=>track.stop());return;}
     capture.stream.getAudioTracks().forEach(track=>track.addEventListener('ended',failed,{once:true}));
     const nextClip=()=>{
