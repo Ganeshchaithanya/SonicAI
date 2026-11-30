@@ -1,10 +1,12 @@
 """Bounded keyless microphone recognition for the packaged SonicAI service."""
 
 import os
+import sys
 import wave
 from collections import deque
 from io import BytesIO
 from pathlib import Path
+from subprocess import PIPE, DEVNULL, SubprocessError, run
 from threading import Lock
 from time import monotonic
 
@@ -49,23 +51,22 @@ def microphone_pcm(audio, mime):
         raise HTTPException(422, "Record a short 16 kHz microphone clip.") from exc
 
 
-def load_decoder(path, beam):
-    if path.is_dir():
-        import onnx_asr
-        import onnxruntime as ort
+def run_conformer(path):
+    import numpy as np
+    import onnx_asr
+    import onnxruntime as ort
 
-        options = ort.SessionOptions()
-        options.intra_op_num_threads = 2
-        options.inter_op_num_threads = 1
-        options.enable_cpu_mem_arena = False
-        options.enable_mem_pattern = False
-        options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
-        return onnx_asr.load_model("nemo-conformer-ctc", path, quantization="int8", sess_options=options,
-                                   providers=["CPUExecutionProvider"])
-    from pywhispercpp.model import Model
-
-    return Model(str(path), n_threads=2, context_params={"use_gpu": False}, params_sampling_strategy=int(beam),
-                 beam_search={"beam_size": 3, "patience": -1.0}, print_progress=False, print_realtime=False)
+    ort.disable_telemetry_events()
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 2
+    options.inter_op_num_threads = 1
+    options.enable_cpu_mem_arena = False
+    options.enable_mem_pattern = False
+    options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
+    model = onnx_asr.load_model("nemo-conformer-ctc", path, quantization="int8", sess_options=options,
+                                providers=["CPUExecutionProvider"])
+    samples = np.frombuffer(sys.stdin.buffer.read(), dtype="<f4").copy()
+    sys.stdout.buffer.write(model.recognize(samples).encode("utf-8"))
 
 
 def transcribe_locally(audio, mime, language):
@@ -102,15 +103,25 @@ def transcribe_locally(audio, mime, language):
         if len(recent_audio) >= 36:
             raise HTTPException(429, "Microphone transcription is busy. Try again.")
         recent_audio.append(current)
-        if decoder is None or decoder[0] != path:
+        if compact or decoder is None or decoder[0] != path:
             from .voice_knowledge import encoder
 
             release_decoder()
             encoder.cache_clear()
-            decoder = (path, load_decoder(path, beam=localized and code == "kn"))
         if compact:
-            text = decoder[1].recognize(samples)
+            # Exit the native ONNX process before Whisper or the sentence model loads again.
+            result = run([sys.executable, "-m", "sonic.local_speech", str(path)],
+                         input=samples.astype("<f4", copy=False).tobytes(), stdout=PIPE,
+                         stderr=DEVNULL, timeout=20, check=True)
+            text = result.stdout.decode("utf-8").strip()
         else:
+            if decoder is None:
+                from pywhispercpp.model import Model
+
+                decoder = (path, Model(str(path), n_threads=2, context_params={"use_gpu": False},
+                                       params_sampling_strategy=int(localized and code == "kn"),
+                                       beam_search={"beam_size": 3, "patience": -1.0},
+                                       print_progress=False, print_realtime=False))
             # A little trailing silence helps Whisper keep short commands intact.
             silence = 4_800 if localized and code == "kn" else 4_000
             samples = np.pad(samples, (0, max(silence, 24_000 - len(samples))))
@@ -118,10 +129,14 @@ def transcribe_locally(audio, mime, language):
             segments = decoder[1].transcribe(samples, language=code, no_context=True, audio_ctx=audio_context,
                                              suppress_blank=True, temperature_inc=0.0)
             text = " ".join(segment.text.strip() for segment in segments).lstrip(" .\u200c\ufeff")
-    except (ImportError, RuntimeError, OSError, ValueError, AttributeError) as exc:
+    except (ImportError, RuntimeError, OSError, ValueError, AttributeError, SubprocessError) as exc:
         raise HTTPException(503, "Microphone transcription is unavailable.") from exc
     finally:
         decoder_lock.release()
     if not any(character.isalnum() for character in text) or text.startswith(("[", "(", "♪")):
         raise HTTPException(422, "No speech was detected")
     return text[:4000]
+
+
+if __name__ == "__main__":
+    run_conformer(Path(sys.argv[1]))
