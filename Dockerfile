@@ -16,6 +16,7 @@ RUN chmod 0444 /opt/sonic/ggml-base-q5_1.bin /opt/sonic/model.onnx /opt/sonic/se
 ENV SONIC_WHISPER_MODEL=/opt/sonic/ggml-base-q5_1.bin SONIC_QUESTION_MODEL=/opt/sonic
 COPY sonic ./sonic
 COPY frontend ./frontend
+RUN python -m sonic.voice_knowledge
 USER sonic
 RUN test -r /opt/sonic/ggml-base-q5_1.bin && test -r /opt/sonic/model.onnx && test -r /opt/sonic/sentencepiece.bpe.model
 EXPOSE 3000

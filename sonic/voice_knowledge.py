@@ -6,6 +6,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
+from hashlib import sha256
 from math import sqrt
 from pathlib import Path
 from unicodedata import category, normalize
@@ -14,6 +15,7 @@ from .voice_routing import CHANGE_REQUEST
 from .local_speech import decoder_lock, release_decoder
 
 logger = logging.getLogger(__name__)
+BANK_PATH = Path(__file__).with_name("question_bank.tsv")
 all_roles = frozenset(("worker", "contractor", "engineer"))
 supervisors = all_roles - {"worker"}
 worker = frozenset(("worker",))
@@ -68,8 +70,7 @@ def normalize_question(text):
 def examples():
     answer = []
     seen = set()
-    path = Path(__file__).with_name("question_bank.tsv")
-    for row in path.read_text(encoding="utf-8-sig").splitlines():
+    for row in BANK_PATH.read_text(encoding="utf-8-sig").splitlines():
         if not row or row.startswith("#"):
             continue
         route, locale, questions = row.split("|", 2)
@@ -130,6 +131,7 @@ def encoder(folder):
     import onnxruntime as ort
     from sentencepiece import SentencePieceProcessor
 
+    ort.disable_telemetry_events()
     tokenizer = SentencePieceProcessor(model_file=str(folder / "sentencepiece.bpe.model"))
     config = ort.SessionOptions()
     config.intra_op_num_threads = 2
@@ -169,9 +171,18 @@ def encode_questions(tokenizer, phrases):
 def semantic_index(folder):
     import numpy as np
 
+    path = index_file(folder)
+    if path.is_file():
+        return np.load(path, allow_pickle=False)
     questions = [item.question for item in examples()]
     return np.concatenate([vectors(folder, questions[start:start + 12])
-                           for start in range(0, len(questions), 12)])
+                           for start in range(0, len(questions), 12)]).astype(np.float32)
+
+
+def index_file(folder):
+    # A changed catalog invalidates vectors packaged in an older build.
+    digest = sha256(BANK_PATH.read_bytes()).hexdigest()[:12]
+    return folder / f"questions-{digest}.npy"
 
 
 def semantic_scores(raw):
@@ -240,3 +251,10 @@ def visible_route(route, role):
     if route == "unrecognized":
         return "unknown"
     return route if role in ROLE_ACCESS[route] else "unavailable"
+
+
+if __name__ == "__main__":
+    import numpy as np
+
+    location = Path(os.environ["SONIC_QUESTION_MODEL"])
+    np.save(index_file(location), semantic_index(location), allow_pickle=False)
