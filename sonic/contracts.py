@@ -90,6 +90,10 @@ class WisprMeetingSearch(Contract):
     query: Short
 
 
+class WisprReportSource(Contract):
+    meeting_id: Short
+
+
 class Intent(Contract):
     kind: str
     data: dict

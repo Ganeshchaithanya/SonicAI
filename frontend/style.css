@@ -390,6 +390,7 @@ body:has(.app-frame){padding-top:1px}
 .voice-answer p{flex:1 1 230px;font-size:1rem;font-weight:700;line-height:1.45;overflow-wrap:anywhere}
 .voice-answer .button{min-height:44px}
 .speech-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.desktop-dictation{width:100%;max-width:34rem;text-align:left}
 .reply-playing .mic-orb{outline:2px solid var(--accent);outline-offset:3px}
 body:has(#dialog[open]) .voice-dock{visibility:hidden}
 .voice-form-controls{display:grid;justify-items:center;gap:9px;text-align:center}

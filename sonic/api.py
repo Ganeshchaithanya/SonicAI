@@ -24,7 +24,7 @@ from .operations import (
 from .voice import (
     AUDIO_TYPES, LANGUAGE_NAMES, PRESENT_PHRASES, choose_question_route, emergency_voice, interpret, local_question,
     microphone_provider,
-    normalized_phrase, screens, spoken_rupees, synthesize, transcribe, voice_text,
+    normalized_phrase, report_diary, screens, spoken_rupees, synthesize, transcribe, voice_text, wispr_report_intent,
 )
 from .question_answers import money_for_answer, reply as question_reply
 from .report_pdf import ReportFontUnavailable, render_summary
@@ -105,7 +105,26 @@ async def wispr_callback(request: Request, state: str = "", code: str = "", erro
 @app.post(wispr.API_PATH + "/meetings/search")
 async def wispr_meeting_search(body: c.WisprMeetingSearch, request: Request, response: Response, actor: Actor):
     response.headers.update(wispr.NO_STORE)
-    return {"result": await wispr.search(request, actor.id, body.query)}
+    return await wispr.search(request, actor.id, body.query)
+
+
+@app.post(wispr.API_PATH + "/projects/{project_id}/report-draft")
+async def wispr_report_draft(project_id: UUID, body: c.WisprReportSource, request: Request,
+                             response: Response, actor: Actor, db: DB):
+    if actor.role != "contractor":
+        fail(403, "Only contractors can draft reports from Wispr Flow.")
+    authorize(db, actor, str(project_id))
+    transcript, start = await wispr.read_transcript(request, actor.id, body.meeting_id)
+    day = datetime.now(SITE_ZONE).date()
+    if isinstance(start, str):
+        try:
+            timestamp = datetime.fromisoformat(start)
+            if timestamp.tzinfo:
+                day = timestamp.astimezone(SITE_ZONE).date()
+        except ValueError:
+            pass
+    response.headers.update(wispr.NO_STORE)
+    return {"draft": report_diary(transcript[:4000].strip(), day), "partial": len(transcript) > 4000}
 
 
 @app.delete(wispr.API_PATH)
@@ -201,6 +220,8 @@ def project_voice(project_id: UUID, body: c.Transcript, actor: Actor, db: DB):
     emergency = emergency_voice(body.text)
     if emergency:
         return emergency
+    if imported_report := wispr_report_intent(body.text, actor.role):
+        return imported_report
     if actor.role in {"contractor", "engineer"} and equipment_schedule_review(normalized):
         return speak_work_recommendation(project, project_id, actor, db, records, body.text, conditional=True)
     query = local_question(body.text)

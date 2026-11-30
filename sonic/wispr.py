@@ -5,6 +5,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import secrets
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -202,7 +203,8 @@ def finish_page(message, status):
     )
 
 
-async def search(request, user, query):
+@asynccontextmanager
+async def connected_mcp(request, user):
     key, grant = own_session(request, user)
     if not isinstance(grant, Connection):
         raise HTTPException(409, "Connect Wispr Flow before searching meetings.")
@@ -219,35 +221,91 @@ async def search(request, user, query):
                 update_tokens(grant, tokens)
             token = grant.access
         async with mcp_session(token) as session:
-            listing = await session.list_tools()
-            tool = next((entry for entry in listing.tools if entry.name.lower().replace("-", "_").endswith(
-                ("search_meetings", "search_notetaker_meetings"))), None)
-            if not tool:
-                raise HTTPException(503, "Meeting search is unavailable for this Wispr Flow account.")
-            fields = tool.inputSchema.get("properties", {})
-            term = next((name for name in ("query", "search_query", "keywords", "q") if name in fields), None)
-            if not term:
-                raise HTTPException(502, "Wispr Flow returned an unsupported meeting search tool.")
-            args = {term: query}
-            if "limit" in fields:
-                args["limit"] = 8
-            result = await session.call_tool(tool.name, args)
-            if result.isError:
-                raise HTTPException(502, "Wispr Flow could not search meetings.")
+            yield session
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code in {400, 401, 403}:
             if sessions.get(key) is grant:
                 sessions.pop(key, None)
             raise HTTPException(409, "The Wispr Flow connection expired. Connect again.") from exc
-        raise HTTPException(502, "Wispr Flow could not search meetings.") from exc
+        raise HTTPException(502, "Wispr Flow could not read meetings.") from exc
     except (httpx.HTTPError, McpError, ExceptionGroup, TimeoutError, KeyError, TypeError, ValueError) as exc:
-        raise HTTPException(502, "Wispr Flow could not search meetings.") from exc
+        raise HTTPException(502, "Wispr Flow could not read meetings.") from exc
     if sessions.get(key) is not grant:
         raise HTTPException(409, "Connect Wispr Flow before searching meetings.")
+
+
+def find_tool(tools, *names):
+    for tool in tools:
+        name = tool.name.lower().replace("-", "_")
+        if any(name == candidate or name.endswith("_" + candidate) for candidate in names):
+            return tool
+    return None
+
+
+def tool_payload(result):
     text = "\n\n".join(part.text for part in result.content if part.type == "text")
-    if not text and result.structuredContent is not None:
-        text = json.dumps(result.structuredContent, ensure_ascii=False, indent=2)
-    return text[:16_000]
+    if result.structuredContent is not None:
+        return text, result.structuredContent
+    try:
+        return text, json.loads(text)
+    except ValueError:
+        return text, None
+
+
+async def search(request, user, query):
+    async with connected_mcp(request, user) as session:
+        tool = find_tool((await session.list_tools()).tools, "search_meetings", "search_notetaker_meetings")
+        if not tool:
+            raise HTTPException(503, "Meeting search is unavailable for this Wispr Flow account.")
+        fields = tool.inputSchema.get("properties", {})
+        term = next((name for name in ("query", "search_query", "keywords", "q") if name in fields), None)
+        if not term:
+            raise HTTPException(502, "Wispr Flow returned an unsupported meeting search tool.")
+        args = {term: query}
+        if "limit" in fields:
+            args["limit"] = 8
+        result = await session.call_tool(tool.name, args)
+        if result.isError:
+            raise HTTPException(502, "Wispr Flow could not search meetings.")
+    text, data = tool_payload(result)
+    response = {"result": (text or (json.dumps(data, ensure_ascii=False, indent=2) if data is not None else ""))[:16_000]}
+    meetings = data.get("meetings") if isinstance(data, dict) else data
+    if isinstance(meetings, list):
+        response["meetings"] = []
+        for item in meetings[:8]:
+            if not isinstance(item, dict):
+                continue
+            meeting_id = item.get("meeting_id") or item.get("id")
+            title = item.get("title")
+            if isinstance(meeting_id, str) and 0 < len(meeting_id) <= 120 and isinstance(title, str):
+                response["meetings"].append({"id": meeting_id, "title": title[:200],
+                    "has_transcript": item.get("has_transcript") is not False})
+    return response
+
+
+async def read_transcript(request, user, meeting_id):
+    async with connected_mcp(request, user) as session:
+        tool = find_tool((await session.list_tools()).tools, "get_meeting")
+        if not tool or not {"meeting_id", "view_transcript"} <= tool.inputSchema.get("properties", {}).keys():
+            raise HTTPException(503, "Wispr meeting transcripts are unavailable for this account.")
+        result = await session.call_tool(tool.name, {"meeting_id": meeting_id, "view_transcript": {}})
+        if result.isError:
+            raise HTTPException(502, "Wispr Flow could not read this transcript.")
+    text, data = tool_payload(result)
+    meeting = data.get("meeting", data) if isinstance(data, dict) else {}
+    meeting = meeting if isinstance(meeting, dict) else {}
+    transcript = meeting.get("transcript")
+    if isinstance(transcript, dict):
+        transcript = transcript.get("text") or transcript.get("content")
+    if isinstance(transcript, list):
+        transcript = "\n".join(segment["text"] for segment in transcript
+                               if isinstance(segment, dict) and isinstance(segment.get("text"), str))
+    if not transcript and data is None:
+        match = re.search(r"^#{1,6}\s+Transcript\s*$\s*(.*?)(?=^#{1,6}\s|\Z)", text, re.M | re.S | re.I)
+        transcript = match[1] if match else None
+    if not isinstance(transcript, str) or not transcript.strip():
+        raise HTTPException(422, "This meeting has no accessible transcript.")
+    return transcript.strip(), meeting.get("start_time") or meeting.get("start_at") or meeting.get("start")
 
 
 async def disconnect(request, user):

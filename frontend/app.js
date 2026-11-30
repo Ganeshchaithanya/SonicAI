@@ -12,6 +12,8 @@ const state = {token:'', me:null, demo:false, projects:[], project:null, tab:'ov
 const projectURL = (route) => '/projects/'+state.project.id+route;
 const uiLanguage = () => state.me?.language||state.entryLanguage||'en-IN';
 const tr = (s) => translate(uiLanguage(),s);
+const usesDesktopDictation = () => localStorage.getItem('sonic-voice-input')!=='browser';
+const desktopDictationHint = 'Use your Wispr Flow shortcut. Your command sends when you finish.';
 const cash = (n) => money(n,state.me?.language);
 const dal = (s) => dateLabel(s,state.me?.language);
 const tbtn = (label,meta,symbol,theme) => button(tr(label),meta,symbol,theme);
@@ -625,7 +627,9 @@ function domain(key=state.tab){
     const primary=(priority[key]||[]).filter(k=>state.catalog[k]);
     const primaryHTML=primary.map(k=>cmdButton(k,'',k==='request_report'?{day:dateAt()}:{}, k===primary[0]?'primary':'')).join('');
     const more=actions.filter(([kind])=>!primary.includes(kind)).map(([kind])=>cmdButton(kind)).join('');
-    cards.push(panel('Actions','<div class="actions">'+primaryHTML+'</div>'+(more?'<details class="command-menu" '+(!primary.length?'open':'')+'><summary>Available actions</summary><div class="actions">'+more+'</div></details>':'')));
+    const wisprReport=key==='reports'&&state.catalog.request_report?
+      tbtn('Import Notetaker transcript','data-wispr data-report-import','report'):'';
+    cards.push(panel('Actions','<div class="actions">'+primaryHTML+wisprReport+'</div>'+(more?'<details class="command-menu" '+(!primary.length?'open':'')+'><summary>Available actions</summary><div class="actions">'+more+'</div></details>':'')));
   }
   if(key==='equipment'&&state.catalog.set_equipment_status&&d.equipment?.length)
     cards.push(panel('Asset actions',d.equipment.map(asset=>row(asset.name,asset.tag,
@@ -680,29 +684,32 @@ function settings(){
     (state.me.role==='worker'?panel('Worker directory',row(state.me.directory_listed?'Profile is listed':'Profile is private',
       'Share your name, trade and region with contractors who are looking for workers.',
       button(state.me.directory_listed?'Hide profile':'List profile','data-directory-toggle','','small'))):'')+
-    panel('Voice and playback',row('Spoken replies','Play confirmations with a device voice or the configured speech service.',
+    panel('Voice and playback',row('Voice input',usesDesktopDictation()?'Wispr Flow desktop':'Browser microphone',
+      tbtn(usesDesktopDictation()?'Use browser microphone':'Use Wispr Flow desktop','data-voice-input','','small'))+
+      row('Spoken replies','Play confirmations with a device voice or the configured speech service.',
       button(audioRepliesEnabled()?'Turn off spoken replies':'Turn on spoken replies','data-audio-replies','','small')))+
     panel('Wispr Flow MCP',row('Notetaker','Connect your account to search meeting notes from this browser.',
       button('Manage connection','data-wispr','','small')))+
     panel('Account',row(state.me.name,cap(state.me.role),button(state.demo?'Switch preview role':'Sign out','data-account')))+'</div>';
 }
-async function wisprDialog(query=''){
+async function wisprDialog(query='',report=false){
   const integration=await api('/integrations/wispr');
   const body=integration.connected?
     '<p class="notice">Wispr Flow MCP connected.</p><form id="wispr-search" class="form-grid">'+
     '<label class="field">Search meetings<input name="query" maxlength="120" required autocomplete="off"></label>'+
     '<div class="actions"><button type="submit" class="button primary">Search</button>'+
     button('Disconnect Wispr Flow','data-wispr-disconnect')+'</div><p class="error" role="alert"></p>'+
-    '<div id="wispr-summary" role="status"></div>'+
+    '<div id="wispr-summary" role="status"></div><div id="wispr-meetings" class="stack"></div>'+
     '<pre id="wispr-results" class="wispr-results" hidden></pre></form>':
     '<p class="muted small">'+(integration.enabled?'Wispr Flow grants account-wide read access to available Notetaker content.':
       'Wispr Flow needs a configured callback URL.')+'</p>'+
     (integration.enabled?'<div class="actions">'+button('Connect Wispr Flow','data-wispr-connect','','primary')+'</div>':'');
-  showDialog('Wispr Flow MCP',body);
+  showDialog(report?tr('Import Notetaker transcript'):'Wispr Flow MCP',body);
   const connect=dialog.querySelector('[data-wispr-connect]');
-  if(connect)connect.dataset.query=query;
+  if(connect){connect.dataset.query=query;if(report)connect.dataset.reportImport='';}
+  const form=dialog.querySelector('#wispr-search');
+  if(report&&form)form.dataset.reportImport='';
   if(query&&integration.connected){
-    const form=dialog.querySelector('#wispr-search');
     form.elements.query.value=query;
     await searchWisprMeetings(form);
   }else if(query)speakReply('Connect Wispr Flow before searching meetings.');
@@ -711,12 +718,14 @@ async function searchWisprMeetings(form){
   await withForm(form,async()=>{
     const output=form.querySelector('#wispr-results');
     const summary=form.querySelector('#wispr-summary');
+    const list=form.querySelector('#wispr-meetings');
     output.hidden=true;
     summary.replaceChildren();
+    list.replaceChildren();
     try{
       const result=await api('/integrations/wispr/meetings/search',{method:'POST',body:{query:form.elements.query.value.trim()}});
       if(!form.isConnected)return;
-      let meetings=null;
+      let meetings=result.meetings?.length??null;
       try{
         const parsed=JSON.parse(result.result);
         if(Array.isArray(parsed?.meetings))meetings=parsed.meetings.length;
@@ -725,8 +734,15 @@ async function searchWisprMeetings(form){
       const answer=empty?tr('No matching meetings.'):meetings===null?tr('Meeting search complete.'):
         tr('Matching meetings')+' · '+new Intl.NumberFormat(uiLanguage()).format(meetings);
       summary.innerHTML='<p class="notice">'+esc(answer)+'</p>';
-      output.textContent=empty?'':result.result;
-      output.hidden=empty;
+      if(form.hasAttribute('data-report-import')){
+        const choices=(result.meetings||[]).filter(meeting=>meeting.has_transcript);
+        list.innerHTML=choices.map(meeting=>row(meeting.title,'',tbtn('Draft report',
+          'data-wispr-meeting="'+esc(meeting.id)+'" aria-label="'+esc(tr('Draft report')+' '+meeting.title)+'"','report','small'))).join('');
+        if(!empty&&!choices.length)list.innerHTML='<p class="muted small">No accessible transcripts were found.</p>';
+      }else{
+        output.textContent=empty?'':result.result;
+        output.hidden=empty;
+      }
       speakReply(answer);
     }catch(error){
       if(form.isConnected)speakReply(error.message);
@@ -734,7 +750,23 @@ async function searchWisprMeetings(form){
     }
   });
 }
-async function beginWispr(query){
+async function importWisprReport(meeting,control){
+  const project=state.project;
+  if(!project||!state.catalog.request_report)return;
+  control.disabled=true;
+  try{
+    const result=await api('/integrations/wispr/projects/'+project.id+'/report-draft',{
+      method:'POST',body:{meeting_id:meeting},
+    });
+    if(!control.isConnected||!dialog.open||state.project?.id!==project.id)return;
+    openCommand('request_report',result.draft,true);
+    if(result.partial)dialog.querySelector('#command-form').insertAdjacentHTML('afterbegin',
+      '<p class="notice">'+esc(tr('The transcript was shortened. Review the draft before confirming.'))+'</p>');
+    speakReply('Review your daily report.');
+  }finally{control.disabled=false;}
+}
+
+async function beginWispr(query,report){
   const result=await api('/integrations/wispr/connect',{method:'POST'});
   showDialog('Wispr Flow MCP','<p class="muted small">Sign in and approve access in the Wispr Flow tab. Then return here.</p>'+
     '<div class="actions"><a class="button primary" data-wispr-continue target="_blank" rel="noopener noreferrer" href="'+
@@ -742,13 +774,14 @@ async function beginWispr(query){
     button('Check connection','data-wispr')+'</div>');
   const continuation=dialog.querySelector('[data-wispr-continue]');
   dialog.querySelector('[data-wispr]').dataset.query=query;
+  if(report)dialog.querySelector('[data-wispr]').dataset.reportImport='';
   continuation.addEventListener('click',async()=>{
     for(let attempt=0;attempt<30;attempt++){
       await new Promise(resolve=>setTimeout(resolve,3000));
       if(!continuation.isConnected||!dialog.open)return;
       try{
         const integration=await api('/integrations/wispr');
-        if(integration.connected&&continuation.isConnected&&dialog.open){await wisprDialog(query);return;}
+        if(integration.connected&&continuation.isConnected&&dialog.open){await wisprDialog(query,report);return;}
       }catch{ /* The manual check stays available after network failures. */ }
     }
   },{once:true});
@@ -828,11 +861,40 @@ function showDialog(title,html,{voiceOnly=false}={}){
   const close=voiceOnly?'':button('','data-close aria-label="Close dialog"','close','icon-only ghost');
   dialog.innerHTML='<div class="dialog-inner"><div class="dialog-head"><h2>'+esc(title)+'</h2>'+close+'</div>'+html+shortcut+'</div>';
   dialog.showModal();
+  const inline=dialog.querySelector('#voice-inline');
+  if(inline)watchDictation(inline.elements.instruction);
+}
+
+function watchDictation(input){
+  const form=input.form;
+  let timer;
+  input.addEventListener('input',event=>{
+    clearTimeout(timer);
+    if(event.isComposing||!input.value.trim())return;
+    timer=setTimeout(()=>{
+      if(form.isConnected&&dialog.open&&!form.querySelector('button[type=submit]')?.disabled)
+        form.requestSubmit();
+    },850);
+  });
+  form.addEventListener('submit',()=>clearTimeout(timer));
+}
+
+function focusDesktopDictation(form){
+  const input=voiceField(form);
+  input.classList.replace('speech-status','desktop-dictation');
+  input.value='';
+  updateVoiceStatus(form,desktopDictationHint);
+  input.focus({preventScroll:true});
 }
 
 async function runVoiceInstruction(text){
   const commandDialog=dialog.open&&!dialog.querySelector('#voice-form');
   if(!commandDialog&&['enable hands free','enable hands-free'].includes(normalizeVoice(text))){
+    if(usesDesktopDictation()){
+      speakReply(desktopDictationHint);
+      flash(desktopDictationHint);
+      return true;
+    }
     if(dialog.open)dialog.close();
     if(!state.wakeEnabled)toggleWake();
     return true;
@@ -1040,16 +1102,8 @@ function openCommand(kind,initial={},fromVoice=false){
   }
   if(fromVoice){
     const input=dialog.querySelector('#voice-inline input');
-    if(input){
-      input.focus({preventScroll:kind==='request_report'});
-      let timer;
-      input.addEventListener('input',()=>{
-        clearTimeout(timer);
-        if(input.value.trim())timer=setTimeout(()=>{
-          if(input.isConnected&&dialog.open)input.form.requestSubmit();
-        },1000);
-      });
-    }
+    if(input&&usesDesktopDictation())focusDesktopDictation(input.form);
+    else input?.focus({preventScroll:kind==='request_report'});
   }
 }
 function createProject(initial={}){
@@ -1150,27 +1204,18 @@ async function transcribeRecording(parts, mimeType, signal){
 }
 
 function voiceDialog({start=false, transcript='', auto=false}={}){
+  const desktop=usesDesktopDictation();
   showDialog(tr('Voice command'),'<form id="voice-form" class="voice-form-controls">'+
     '<p class="muted small" id="mic-status" role="status">'+esc(tr('Speak now'))+'</p>'+
-    '<textarea class="speech-status" required name="text" aria-label="Transcript" tabindex="-1" maxlength="4000"></textarea>'+
+    '<textarea class="speech-status" required name="text" aria-label="Transcript" tabindex="-1" maxlength="4000" autocomplete="off" spellcheck="false"></textarea>'+
     '<p id="heard-text" class="voice-reply"></p><p class="error" role="alert"></p>'+
     '<button type="submit" hidden tabindex="-1" aria-label="Submit voice command"></button>'+
-    micButton('inline','data-voice-toggle')+'</form><div id="proposals" aria-live="polite"></div>',{voiceOnly:true});
+    (desktop?'':micButton('inline','data-voice-toggle'))+'</form><div id="proposals" aria-live="polite"></div>',{voiceOnly:true});
   const form=dialog.querySelector('form');
   form.elements.text.value=transcript;
-  let dictationTimer;
-  form.elements.text.addEventListener('input',()=>{
-    clearTimeout(dictationTimer);
-    if(form.elements.text.value.trim()){
-      dictationTimer=setTimeout(()=>{
-        if(form.isConnected&&dialog.open&&!form.querySelector('button[type=submit]').disabled)
-          form.requestSubmit();
-      },1000);
-    }
-  });
+  watchDictation(form.elements.text);
   form.addEventListener('submit',async e=>{
     e.preventDefault();
-    clearTimeout(dictationTimer);
     await withForm(form,async()=>{
       const text=form.elements.text.value.trim();
       form.querySelector('#heard-text').textContent=text;
@@ -1222,6 +1267,10 @@ function voiceDialog({start=false, transcript='', auto=false}={}){
           start_roadmap_submission:()=>go('roadmap'),
           open_wispr_flow:wisprDialog,
           search_wispr_meetings:()=>wisprDialog(intent.data.query),
+          wispr_report:async()=>{
+            if(!state.project){await go('projects');return;}
+            await wisprDialog(intent.data.query,true);
+          },
           create_project:()=>createProject(intent.data),
           set_language:()=>editProfile(intent.data),
           update_profile:()=>editProfile(intent.data),
@@ -1238,8 +1287,9 @@ function voiceDialog({start=false, transcript='', auto=false}={}){
       speakReply(reply);
     });
   });
-  if(start)void toggleVoiceCapture(form.querySelector('[data-voice-toggle]'));
-  else if(auto&&transcript)form.requestSubmit();
+  if(auto&&transcript)form.requestSubmit();
+  else if(desktop)focusDesktopDictation(form);
+  else if(start)void toggleVoiceCapture(form.querySelector('[data-voice-toggle]'));
   else form.elements.text.focus();
 }
 function audioRepliesEnabled(){
@@ -1361,6 +1411,7 @@ function voiceCaptureError(form,error){
 }
 async function toggleVoiceCapture(trigger,form=trigger.closest('form')){
   if(await replayBlockedSpeech())return;
+  if(usesDesktopDictation()){focusDesktopDictation(form);return;}
   const input=voiceField(form);
   try{
     if(directCapture){directCapture.stop();return;}
@@ -1684,11 +1735,12 @@ async function uiClick(event){
       await api('/integrations/wispr',{method:'DELETE'}).catch(()=>{});
       state.seq++;stopWake();stopLocation();state.token='';state.me=null;sessionStorage.removeItem('sonic-preview-role');loginPage();
     }
-    else if(d.wispr!==undefined)await wisprDialog(d.query||'');
+    else if(d.wispr!==undefined)await wisprDialog(d.query||'',d.reportImport!==undefined);
     else if(d.wisprConnect!==undefined){
       el.disabled=true;
-      try{await beginWispr(d.query||'');}finally{el.disabled=false;}
+      try{await beginWispr(d.query||'',d.reportImport!==undefined);}finally{el.disabled=false;}
     }
+    else if(d.wisprMeeting)await importWisprReport(d.wisprMeeting,el);
     else if(d.wisprDisconnect!==undefined){
       const result=await api('/integrations/wispr',{method:'DELETE'});
       await wisprDialog();
@@ -1699,6 +1751,11 @@ async function uiClick(event){
       voiceDialog({start:true});
     }
     else if(d.voiceToggle!==undefined)await toggleVoiceCapture(el);
+    else if(d.voiceInput!==undefined){
+      localStorage.setItem('sonic-voice-input',usesDesktopDictation()?'browser':'desktop');
+      if(usesDesktopDictation()&&state.wakeEnabled)toggleWake();
+      render();
+    }
     else if(d.question){
       const seq=state.seq;
       el.disabled=true;
@@ -1764,7 +1821,10 @@ document.addEventListener('submit',async e=>{
   }
   if(form.id==='voice-inline'){
     e.preventDefault();
-    if(!await runVoiceInstruction(form.elements.instruction.value))
+    const input=form.elements.instruction;
+    const text=input.value.trim();
+    input.value='';
+    if(text&&!await runVoiceInstruction(text))
       flash('Use an instruction for this form, or say cancel.');
   }
   if(form.id==='document-form'){

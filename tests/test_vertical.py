@@ -64,6 +64,9 @@ class VerticalSlice(unittest.TestCase):
         callback = "http://127.0.0.1:3000" + wispr.CALLBACK_PATH
         calls = []
         requests = []
+        project_id = self.call("POST", "/projects", "owner", 201, {
+            "name": "Notetaker test project", "site": "Site A", "budget_paise": 10000,
+        }).json()["id"]
 
         def provider(request):
             requests.append(request)
@@ -85,13 +88,30 @@ class VerticalSlice(unittest.TestCase):
                                "serverInfo": {"name": "Wispr test server", "version": "1"}},
                 "tools/list": {"tools": [{"name": "search_meetings", "inputSchema": {
                     "type": "object", "properties": {"query": {"type": "string"}, "limit": {"type": "integer"}},
-                }}]},
+                }}, {"name": "get_meeting", "inputSchema": {"type": "object", "properties": {
+                    "meeting_id": {"type": "string"}, "view_transcript": {"type": "object"},
+                }}}]},
                 "tools/call": {"content": [{"type": "text", "text": "Test meeting summary"}]},
             }[method]
             if method == "tools/call":
-                self.assertEqual(message["params"], {"name": "search_meetings", "arguments": {
-                    "query": "site handover", "limit": 8,
-                }})
+                name = message["params"]["name"]
+                arguments = message["params"]["arguments"]
+                if name == "search_meetings":
+                    self.assertEqual(arguments["limit"], 8)
+                    if arguments["query"] == "daily update":
+                        result = {"content": [], "structuredContent": {"meetings": [{
+                            "meeting_id": "meeting-a", "title": "Site daily update", "has_transcript": True,
+                        }]}}
+                    else:
+                        self.assertEqual(arguments["query"], "site handover")
+                else:
+                    self.assertEqual(name, "get_meeting")
+                    self.assertEqual(arguments, {"meeting_id": "meeting-a", "view_transcript": {}})
+                    result = {"content": [{"type": "text", "text": json.dumps({
+                        "start_time": "2026-05-06T20:00:00Z",
+                        "summary": "An unverified claim to keep out of the draft.",
+                        "transcript": "Work done: Set out the east wall. Materials used: A laser level and chalk.",
+                    })}]}
             return httpx.Response(200, json={"jsonrpc": "2.0", "id": message["id"], "result": result})
 
         real_client = httpx.AsyncClient
@@ -134,6 +154,30 @@ class VerticalSlice(unittest.TestCase):
             self.assertEqual(result.headers["cache-control"], "no-store")
             self.assertEqual(calls.count("initialize"), 2)
             self.assertEqual(calls.count("tools/call"), 1)
+            lookup_response = browser.post(lookup, headers=owner, json={"query": "daily update"})
+            self.assertEqual(lookup_response.json()["meetings"], [
+                {"id": "meeting-a", "title": "Site daily update", "has_transcript": True},
+            ])
+            draft_path = wispr.API_PATH + f"/projects/{project_id}/report-draft"
+            source = {"meeting_id": "meeting-a"}
+            self.assertEqual(browser.post(draft_path, headers=worker, json=source).status_code, 403)
+            self.assertEqual(other_browser.post(draft_path, headers=owner, json=source).status_code, 409)
+            report = browser.post(draft_path, headers=owner, json=source)
+            self.assertEqual(report.status_code, 200, report.text)
+            self.assertEqual(report.headers["cache-control"], "no-store")
+            self.assertEqual(report.json(), {"draft": {"day": "2026-05-07",
+                "work_performed": ["Set out the east wall"], "resources_used": ["A laser level and chalk"]},
+                "partial": False})
+            root = f"/projects/{project_id}"
+            route = browser.post(root + "/voice/interpret", headers=owner,
+                                 json={"text": "Draft a report from Wispr Flow daily update."}).json()
+            self.assertEqual(route["intents"], [{"kind": "wispr_report", "data": {"query": "daily update"}}])
+            self.assertFalse(self.call("GET", root + "/screens/reports", "owner").json()["records"])
+            report_id = self.command(root, "owner", "request_report", report.json()["draft"])["id"]
+            self.assertTrue(process_one())
+            saved = self.call("GET", root + "/reports/" + report_id, "owner").json()["report"]
+            self.assertEqual(saved["site_diary"]["resources_used"], ["A laser level and chalk"])
+            self.assertTrue(self.call("GET", root + "/reports/" + report_id + "/pdf", "owner").content.startswith(b"%PDF"))
             self.assertEqual(browser.delete(wispr.API_PATH, headers=owner).json(), {"revoked": True})
             self.assertFalse(browser.get(wispr.API_PATH, headers=owner).json()["connected"])
 

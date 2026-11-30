@@ -18,7 +18,7 @@ The regular API at `/` serves the same frontend with bearer-token sign-in. The s
 
 The SOS command or button opens First Aid with India's emergency contact, general first-aid guidance by description or topic, and a local photo preview. Photos are neither uploaded nor used to assess injuries. The clinical first-aid service and image analysis are still pending. Equipment faults are recorded from the Machinery tab in Providers.
 
-Tap the bottom-center microphone and speak. SonicAI submits the captured command and plays its reply automatically. Say **Enable hands-free** to opt into **Hey Sonic** detection in compatible browsers while the workspace is open. If the browser microphone is unavailable, the focused transcript field also accepts the Wispr Flow desktop shortcut. A browser can require microphone permission on first use.
+Open the bottom-center voice button, hold your Wispr Flow desktop shortcut, speak, and release the shortcut. The transcript goes to SonicAI automatically and the answer plays aloud. Set Wispr Flow and your SonicAI profile to the language you intend to use. This path needs a signed-in Wispr Flow desktop app and works without a developer key. **Profile → Voice and playback → Use browser microphone** enables direct browser recording and optional **Hey Sonic** detection on compatible browsers. A browser can require microphone permission on first use.
 
 The worker’s Today screen has four quick questions for work, attendance, meals, and overtime. Tap a question or ask it with **Speak**. SonicAI opens the relevant screen and leaves the answer above it. **Listen again** repeats the reply using an available device voice or the configured speech service. Check-in, check-out, and lunch changes still require confirmation.
 
@@ -105,13 +105,15 @@ The [question bank](sonic/question_bank.tsv) covers English, Hindi, Kannada, Tam
 | Report readiness or what the contractor recorded | The latest report request and its confirmed snapshot | Reports |
 | Staffing, profile, site or history | Open project calls and role-visible account and project records | Staffing, Profile, Projects or History |
 
-Wispr Voice Interface is the configured speech-to-text path when a Wispr developer key is available. Desktop Flow dictation can enter transcripts into the focused command field. Wispr's Notetaker MCP remains a separate, explicitly authorized search over meeting notes. SonicAI handles project decisions and uses its speech output service for text-to-speech.
+Desktop Flow dictation is the default voice input. The optional browser microphone uses Wispr Voice Interface when a developer key is configured. Wispr's Notetaker MCP is authorized separately for saved recordings. SonicAI handles project decisions and plays replies through a device voice or its speech output service.
 
 Use `POST /projects/{id}/voice/interpret` for project-aware commands. For semantic requests, this route sends Groq up to 20 role-visible record references and up to 30 project asset names, tags, locations, and statuses along with the transcript. The client confirms every proposed project command through the normal command endpoint.
 
 ### Wispr Flow MCP
 
 Open **Profile → Wispr Flow MCP → Manage connection** or say **Open Wispr Flow**. Select **Connect Wispr Flow → Continue to Wispr Flow**, sign in and review the account-wide read grant, then select **Check connection**. Say **Search Wispr meetings for site handover** to search Notetaker and hear the result count. Meeting details are shown in the requesting browser. The meeting search uses `https://api.wisprflow.ai/connect/mcp`. [Wispr Flow MCP authorization and access](https://docs.wisprflow.ai/articles/9551372685-connect-an-mcp-client-to-wispr-flow-remote-mcp-server)
+
+Contractors can record a site update in Notetaker, then open **Reports → Import Notetaker transcript**. Say **Draft a report from Wispr Flow site handover** to open the same workflow and search by title. Choose a recording with a transcript, review the work and materials in the draft, and say **Confirm** or use the confirmation button. The date defaults to the recording's date in the site's timezone when Wispr provides it. Drafts use a maximum of 4,000 characters, with a notice for longer transcripts. Among the app's five languages, Wispr currently lists English and Hindi for Notetaker recording. [Notetaker language support](https://docs.wisprflow.ai/articles/3512887047-use-notetaker-with-multiple-languages)
 
 The integration uses OAuth with PKCE and works without a Groq or Wispr API key. A connection belongs to the signed-in SonicAI user and browser. Tokens stay in server memory for up to eight hours and connections reset on server restart. Use **Disconnect Wispr Flow** to remove the local session and request revocation. Run a single SonicAI server process for the current in-memory connection store.
 

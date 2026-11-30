@@ -103,7 +103,11 @@ def local_report_draft(text):
     if not start:
         return None
     diary = text[start.end():].strip(" \t\n:;,.-।—")
-    fields = {"day": datetime.now(SITE_ZONE).date().isoformat()}
+    return report_diary(diary, datetime.now(SITE_ZONE).date())
+
+
+def report_diary(diary, day):
+    fields = {"day": day.isoformat()}
     if not diary:
         return fields
     headings = list(REPORT_HEADING.finditer(diary))
@@ -124,6 +128,22 @@ def local_report_draft(text):
     if notes or len(fields) == 1:
         fields["dictated_notes"] = notes or diary
     return fields
+
+
+def wispr_report_intent(text, role):
+    if role != "contractor":
+        return None
+    match = re.fullmatch(
+        r"(?:draft (?:a )?report from (?:wispr(?: flow)?|notetaker)|import (?:a )?wispr report|"
+        r"विस्पर से रिपोर्ट बनाओ|ವಿಸ್ಪರ್‌ನಿಂದ ವರದಿ ತಯಾರಿಸಿ|விஸ்பரில் இருந்து அறிக்கை உருவாக்கு|"
+        r"విస్పర్ నుంచి నివేదిక తయారు చేయండి)(?:\s+(.{1,120}))?",
+        voice_text(text).rstrip(".!?।"), re.I,
+    )
+    if match:
+        return c.VoiceResult(reply="Import Notetaker transcript", intents=[
+            c.Intent(kind="wispr_report", data={"query": (match[1] or "").strip()}),
+        ])
+    return None
 
 
 def local_question(text):
@@ -349,6 +369,8 @@ def interpret(text, actor, context=None):
                            ("overview", "approvals", "roadmap", "equipment", "reports", "projects", "profile")}
     clean = voice_text(text)
     normalized = normalized_phrase(text)
+    if imported_report := wispr_report_intent(text, actor.role):
+        return imported_report
     if actor.role == "contractor" and (draft := local_report_draft(clean)) is not None:
         if not construction_key() or "work_performed" in draft or "resources_used" in draft or "dictated_notes" not in draft:
             return c.VoiceResult(reply="Review your daily report.", intents=[c.Intent(kind="request_report", data=draft)])
