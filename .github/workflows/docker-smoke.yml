@@ -14,6 +14,8 @@ jobs:
           curl --fail --silent http://localhost:3000/app/ | grep -q SonicAI
           curl --fail --silent http://localhost:3000/health | grep -q ok
           curl --fail --silent -X POST http://localhost:3000/preview/session/worker | grep -q token
+      - name: Verify keyless spoken replies in all supported languages
+        run: python3 tests/smoke_audio.py
       - name: Show service logs on failure
         if: failure()
         run: docker compose logs --no-color

@@ -56,7 +56,7 @@ function fieldLabel(field){
 export function findVoiceTarget(root,instruction){
   if(instruction.kind==='press'){
     const buttons=Array.from(root.querySelectorAll('button')).filter(button=>visible(button)&&
-      !button.closest('[data-voice-utility]')&&!button.matches('[data-voice],[data-type],[data-dictate],[data-audio-replies]'));
+      !button.closest('[data-voice-utility]')&&!button.matches('[data-voice],[data-voice-toggle],[data-audio-replies]'));
     const targets=buttons.filter(button=>controlLabel(button)===instruction.label);
     return {target:targets.length===1?targets[0]:null, ambiguous:targets.length>1};
   }

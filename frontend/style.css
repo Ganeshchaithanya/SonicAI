@@ -389,6 +389,13 @@ body:has(.app-frame){padding-top:1px}
 }
 .voice-answer p{flex:1 1 230px;font-size:1rem;font-weight:700;line-height:1.45;overflow-wrap:anywhere}
 .voice-answer .button{min-height:44px}
+.speech-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.reply-playing .mic-orb{outline:2px solid var(--accent);outline-offset:3px}
+body:has(#dialog[open]) .voice-dock{visibility:hidden}
+.voice-form-controls{display:grid;justify-items:center;gap:9px;text-align:center}
+.voice-form-controls p:empty{display:none}
+.voice-form-controls .mic-orb{margin-top:5px}
+.mic-orb[aria-pressed=true]{box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 52%,transparent)}
 .report-diary{display:grid;gap:6px;padding:10px 12px;background:var(--surface);border-radius:10px}
 .report-diary p{white-space:pre-wrap;overflow-wrap:anywhere}
 .worker-questions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:var(--workspace-gap)}

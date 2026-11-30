@@ -22,10 +22,11 @@ from .operations import (
     visible_event, project_status, open_lunch, spending_breakdown,
 )
 from .voice import (
-    AUDIO_TYPES, LANGUAGE_NAMES, PRESENT_PHRASES, construction_key, interpret, local_question,
+    AUDIO_TYPES, LANGUAGE_NAMES, PRESENT_PHRASES, interpret, local_question, microphone_provider,
     normalized_phrase, screens, spoken_rupees, synthesize, transcribe,
 )
 from .report_pdf import ReportFontUnavailable, render_summary
+from .voice_routing import semantic_question
 from .workforce import meal_preference, meal_status, overtime_status
 from .equipment import equipment_state, site_day
 from .pricing import active_rates, meal_commitment
@@ -113,10 +114,11 @@ async def wispr_disconnect(request: Request, response: Response, actor: Actor):
 
 def profile(actor, db):
     details = db.get(UserDetails, actor.id)
+    provider = microphone_provider()
     return {"id": actor.id, "name": actor.name, "role": actor.role, "language": actor.language,
             "trade": details.trade if details else None, "region": details.region if details else None,
             "directory_listed": db.get(WorkerListing, actor.id) is not None if actor.role == "worker" else False,
-            "microphone_transcription": bool(construction_key()),
+            "microphone_transcription": bool(provider), "microphone_provider": provider,
             "screens": screens(actor.role, actor.language)}
 
 
@@ -190,8 +192,9 @@ def voice(body: c.Transcript, actor: Actor):
 def project_voice(project_id: UUID, body: c.Transcript, actor: Actor, db: DB):
     project = authorize(db, actor, str(project_id))
     records = events(db, project.id)
-    query = local_question(body.text)
-    present = normalized_phrase(body.text) in PRESENT_PHRASES
+    normalized = normalized_phrase(body.text)
+    query = local_question(body.text) or semantic_question(normalized, body.text, actor.role)
+    present = normalized in PRESENT_PHRASES
     if actor.role == "worker" and (query == "attendance" or present and active_shift(records, actor.id)):
         return voice_answer("You are checked in." if active_shift(records, actor.id) else "You are not checked in.", "today")
     if actor.role == "worker" and query in {"break", "meal", "overtime"}:
@@ -309,8 +312,10 @@ def speak_work_recommendation(project, project_id, actor, db, records, transcrip
 
 
 @app.post("/voice/speech")
-def speech(body: c.Speech, actor: Actor):
-    return {"audio_base64": synthesize(body.text, actor.language), "media_type": "audio/wav"}
+def speech(body: c.Speech, response: Response, actor: Actor):
+    response.headers["Cache-Control"] = "no-store"
+    return {"audio_base64": synthesize(body.text, actor.language, allow_cloud=body.allow_cloud),
+            "media_type": "audio/wav"}
 
 
 @app.post("/voice/transcribe")
@@ -320,7 +325,7 @@ async def microphone_transcription(request: Request, actor: Actor):
     mime = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if mime not in AUDIO_TYPES:
         fail(415, "Unsupported microphone recording format")
-    if not construction_key():
+    if not microphone_provider():
         fail(503, "Microphone transcription is not configured")
     audio = bytearray()
     async for chunk in request.stream():

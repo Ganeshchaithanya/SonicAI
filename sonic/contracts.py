@@ -102,6 +102,7 @@ class VoiceResult(Contract):
 
 class Speech(Contract):
     text: Note
+    allow_cloud: StrictBool = True
 
 
 class Empty(Contract):

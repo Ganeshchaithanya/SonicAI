@@ -1,10 +1,12 @@
 import {icon,navIcons,esc,words,money,time,dateAt,dateLabel,eventTitle,initials,status,button,row,panel,empty,actionLabels,translate} from './ui.js';
 import {localize} from './locales.js';
 import {applyVoiceValue, findVoiceTarget, normalizeVoice, voiceInstruction, wakePrefix} from './voice-controls.js';
+import {finishOnSilence, recordingForWispr} from './audio.js';
 
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
 const toast = document.querySelector('#toast');
+const speechStatus = document.querySelector('#speech-status');
 const state = {token:'', me:null, demo:false, projects:[], project:null, tab:'overview', catalog:{}, members:[], assets:[], audit:[], payload:{}, recommendations:null, scheduleDay:dateAt(1), history:'', seq:0, locationWatch:null, provider:'food'};
 const projectURL = (route) => '/projects/'+state.project.id+route;
 const uiLanguage = () => state.me?.language||state.entryLanguage||'en-IN';
@@ -67,6 +69,7 @@ function loginPage(){
 }
 async function signIn(token){
   const [me,projects,catalog]=await Promise.all([api('/me',{token}),api('/projects',{token}),api('/commands',{token})]);
+  stopSpeech();
   stopLocation();
   stopWake();
   const previous=sessionStorage.getItem('sonic-project:'+me.id);
@@ -174,11 +177,10 @@ function render(){
     '<main class="page">'+(home?'':'<div class="page-head"><div><h1>'+esc(title)+'</h1><p>'+esc(pageSubtitle())+'</p></div></div>')+
     (home&&p?'<div class="site-meta"><label>'+icon('pin')+'<select id="project-picker" aria-label="'+esc(tr('Project'))+'">'+options+'</select></label><span>'+esc(dal(dateAt()))+' · IST</span></div>':'')+
     (state.voiceAnswer?'<section class="voice-answer" aria-label="'+esc(tr('Answer'))+'">'+
-      '<p>'+esc(tr(state.voiceAnswer))+'</p>'+
-      tbtn('Listen again','data-listen="'+esc(state.voiceAnswer)+'"','audio','small')+'</section>':'')+
+      '<p>'+esc(tr(state.voiceAnswer))+'</p></section>':'')+
     body()+'</main><div class="voice-dock"><div class="voice-capsule">'+
-    button(state.wakeEnabled?'Listening':'Hey Sonic','data-wake','', 'quiet')+micButton('dock')+
-    button('Type','data-type','', 'quiet')+'</div><span class="dock-spark" aria-hidden="true"></span></div></div>';
+    micButton('dock','data-voice',state.wakeEnabled?'Listening':'Speak')+
+    '</div><span class="dock-spark" aria-hidden="true"></span></div></div>';
 }
 function pageSubtitle(){
   const texts={approvals:'Review plans, attendance, requests and orders from one inbox.',providers:'Food, supplies and machinery in one place.',profile:'View or update your details and language.',plans:'Work plans and scheduling.',reports:'Confirmed site records and printable reports.',history:'Recorded changes and decisions.',attendance:'Shift records and worker availability.',overtime:'Requests, offers and consent.',budget:'Project costs, regular pay and overtime pay.',help:'Emergency contact and equipment safety.'};
@@ -222,8 +224,8 @@ function overview(){
   const details=engineer?equipmentPanel:equipmentPanel+panel('Site records','<div class="actions">'+navbtn('reports','Reports')+navbtn('history','Activity history')+'</div>');
   return dashboard(priorityCard()+metrics,siteBanner()+scheduleCard('Next shift'),details);
 }
-function micButton(place){
-  return '<button type="button" class="mic-orb '+place+'" data-voice>'+icon('mic')+'<span>'+esc(tr('Speak'))+'</span></button>';
+function micButton(place,action,label='Speak'){
+  return '<button type="button" class="mic-orb '+place+'" '+action+'>'+icon('mic')+'<span>'+esc(tr(label))+'</span></button>';
 }
 function siteBanner(){
   return '<section class="site-banner"><div><p>'+esc(state.me.role==='worker'?'Today at the site':'Project overview')+'</p><h1>'+
@@ -683,18 +685,51 @@ function settings(){
       button('Manage connection','data-wispr','','small')))+
     panel('Account',row(state.me.name,cap(state.me.role),button(state.demo?'Switch preview role':'Sign out','data-account')))+'</div>';
 }
-async function wisprDialog(){
+async function wisprDialog(query=''){
   const integration=await api('/integrations/wispr');
   const body=integration.connected?
     '<p class="notice">Wispr Flow MCP connected.</p><form id="wispr-search" class="form-grid">'+
     '<label class="field">Search meetings<input name="query" maxlength="120" required autocomplete="off"></label>'+
     '<div class="actions"><button type="submit" class="button primary">Search</button>'+
     button('Disconnect Wispr Flow','data-wispr-disconnect')+'</div><p class="error" role="alert"></p>'+
-    '<pre id="wispr-results" class="wispr-results" aria-live="polite" hidden></pre></form>':
+    '<div id="wispr-summary" role="status"></div>'+
+    '<pre id="wispr-results" class="wispr-results" hidden></pre></form>':
     '<p class="muted small">'+(integration.enabled?'Wispr Flow grants account-wide read access to available Notetaker content.':
       'Wispr Flow needs a configured callback URL.')+'</p>'+
     (integration.enabled?'<div class="actions">'+button('Connect Wispr Flow','data-wispr-connect','','primary')+'</div>':'');
   showDialog('Wispr Flow MCP',body);
+  if(query&&integration.connected){
+    const form=dialog.querySelector('#wispr-search');
+    form.elements.query.value=query;
+    await searchWisprMeetings(form);
+  }else if(query)speakReply('Connect Wispr Flow before searching meetings.');
+}
+async function searchWisprMeetings(form){
+  await withForm(form,async()=>{
+    const output=form.querySelector('#wispr-results');
+    const summary=form.querySelector('#wispr-summary');
+    output.hidden=true;
+    summary.replaceChildren();
+    try{
+      const result=await api('/integrations/wispr/meetings/search',{method:'POST',body:{query:form.elements.query.value.trim()}});
+      if(!form.isConnected)return;
+      let meetings=null;
+      try{
+        const parsed=JSON.parse(result.result);
+        if(Array.isArray(parsed?.meetings))meetings=parsed.meetings.length;
+      }catch{ /* Wispr also returns plain text. */ }
+      const empty=!result.result||meetings===0;
+      const answer=empty?tr('No matching meetings.'):meetings===null?tr('Meeting search complete.'):
+        tr('Matching meetings')+' · '+new Intl.NumberFormat(uiLanguage()).format(meetings);
+      summary.innerHTML='<p class="notice">'+esc(answer)+'</p>';
+      output.textContent=empty?'':result.result;
+      output.hidden=empty;
+      speakReply(answer);
+    }catch(error){
+      if(form.isConnected)speakReply(error.message);
+      throw error;
+    }
+  });
 }
 async function beginWispr(){
   const result=await api('/integrations/wispr/connect',{method:'POST'});
@@ -729,13 +764,11 @@ function registerProfile(){
   });
 }
 function help(){
-  const native=window.SpeechRecognition||window.webkitSpeechRecognition;
   return '<div class="stack">'+panel('First aid · SOS','<p class="notice">For serious injury or immediate danger in India, call 112 now. Give the exact site location and follow the dispatcher’s instructions.</p><div class="actions"><a class="button urgent" href="tel:112">Call 112</a><a class="button" href="https://www.mha.gov.in/emergency-response-support-system-erss" target="_blank" rel="noopener">Emergency service</a></div>')+
     panel('Describe what happened','<form id="aid-form" class="form-grid"><label class="field">Describe the injury<textarea name="description" placeholder="Dictate with Wispr Flow or type what happened"></textarea></label>'+
       '<label class="field">Attach a photo for your reference<input id="aid-photo" type="file" accept="image/*" capture="environment"></label>'+
       '<div id="aid-preview"></div><p class="muted small">The photo stays on this device. Guidance is based on the description or topic you select.</p>'+
-      '<div class="actions"><button type="submit" class="button primary">Show first-aid guidance</button>'+
-      (native?button('Dictate injury description','data-aid-mic','mic'):'')+'</div></form>'+
+      '<div class="actions"><button type="submit" class="button primary">Show first-aid guidance</button></div></form>'+
       '<div class="actions aid-topics">'+button('Heavy bleeding','data-aid="bleeding"','','small')+
       button('Unresponsive','data-aid="unresponsive"','','small')+'</div><div id="aid-answer" aria-live="polite"></div>')+'</div>';
 }
@@ -749,46 +782,29 @@ function showAid(topic){
   const answer=document.querySelector('#aid-answer');
   if(answer){
     answer.innerHTML='<div class="notice"><strong>'+title+'</strong><p>'+text+'</p><div class="actions">'+
-      tbtn('Listen again','data-listen="'+esc(text)+'"','audio','small')+
       '<a href="'+source+'" target="_blank" rel="noopener">First-aid source</a></div></div>';
     speakReply(text);
   }
 }
-function dictateAid(){
-  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!Recognition)return;
-  stopWake();
-  stopSpeech();
-  const recognition=new Recognition();
-  recognition.lang=state.me.language;
-  recognition.onresult=e=>{
-    const form=document.querySelector('#aid-form');
-    if(!form)return;
-    form.elements.description.value=e.results[0][0].transcript;
-    form.requestSubmit();
-  };
-  recognition.onerror=()=>flash('Use Wispr Flow in the description field or type the injury.');
-  recognition.start();
-}
-
-function showDialog(title,html){
+function showDialog(title,html,{voiceOnly=false}={}){
   if(dialog.open)dialog.close();
   delete dialog.dataset.quickConfirm;
-  const browserMic=window.SpeechRecognition||window.webkitSpeechRecognition;
-  const formMic=browserMic?button('Dictate form command','data-form-mic','mic'):
-    remoteSpeechAvailable()?button('Record command','data-record-audio','mic'):'';
-  const shortcut=html.includes('id="voice-form"')?'':'<details class="voice-shortcut" data-voice-utility>'+
-    '<summary>Use voice in this form</summary><form id="voice-inline" class="form-grid"><label class="field">'+
-    'Voice instruction<input name="instruction" placeholder="Set title to Site plan" required></label>'+
-    '<div class="actions"><button type="submit" class="button">Run voice instruction</button>'+
-    formMic+
-    '</div></form></details>';
-  dialog.innerHTML='<div class="dialog-inner"><div class="dialog-head"><h2>'+esc(title)+'</h2>'+button('','data-close aria-label="Close dialog"','close','icon-only ghost')+'</div>'+html+shortcut+'</div>';
+  const shortcut=voiceOnly||!state.me?'':'<form id="voice-inline" class="voice-form-controls" data-voice-utility>'+
+    '<input class="speech-status" name="instruction" aria-label="Voice instruction" tabindex="-1" required>'+
+    '<p id="mic-status" role="status"></p><p class="error" role="alert"></p>'+
+    micButton('inline','data-voice-toggle')+'</form>';
+  const close=voiceOnly?'':button('','data-close aria-label="Close dialog"','close','icon-only ghost');
+  dialog.innerHTML='<div class="dialog-inner"><div class="dialog-head"><h2>'+esc(title)+'</h2>'+close+'</div>'+html+shortcut+'</div>';
   dialog.showModal();
 }
 
 async function runVoiceInstruction(text){
   const commandDialog=dialog.open&&!dialog.querySelector('#voice-form');
+  if(!commandDialog&&['enable hands free','enable hands-free'].includes(normalizeVoice(text))){
+    if(dialog.open)dialog.close();
+    if(!state.wakeEnabled)toggleWake();
+    return true;
+  }
   const instruction=voiceInstruction(text,uiLanguage(),{shortConfirmation:commandDialog&&dialog.dataset.quickConfirm==='yes'});
   if(!instruction)return false;
   const root=commandDialog?dialog:app;
@@ -812,8 +828,8 @@ async function runVoiceInstruction(text){
       .map(node=>node.textContent.trim()).filter(Boolean);
     const summary=(!commandDialog&&state.voiceAnswer)||fragments.join('. ');
     if(!summary){flash('Nothing to read on this screen.');return true;}
-    try{await listen(summary,{localOnly:localStorage.getItem('sonic-spoken:'+state.me.id)!=='yes'});}
-    catch{flash('This device has no speech voice for the selected language.');}
+    try{await listen(summary);}
+    catch(error){flash(error.message);}
     return true;
   }
   const {target,ambiguous}=findVoiceTarget(root,instruction);
@@ -991,27 +1007,22 @@ function openCommand(kind,initial={},fromVoice=false){
     }
   }
   if(fromVoice){
-    const details=dialog.querySelector('.voice-shortcut');
-    const input=details?.querySelector('input');
-    if(details&&input){
-      details.open=true;
-      if(!Object.keys(actualSchema.properties||{}).length)input.placeholder=tr('Confirm');
+    const input=dialog.querySelector('#voice-inline input');
+    if(input){
       input.focus({preventScroll:kind==='request_report'});
-      if(state.autoVoice??true){
-        let timer;
-        input.addEventListener('input',()=>{
-          clearTimeout(timer);
-          if(input.value.trim())timer=setTimeout(()=>{
-            if(input.isConnected&&dialog.open)input.form.requestSubmit();
-          },1300);
-        });
-      }
+      let timer;
+      input.addEventListener('input',()=>{
+        clearTimeout(timer);
+        if(input.value.trim())timer=setTimeout(()=>{
+          if(input.isConnected&&dialog.open)input.form.requestSubmit();
+        },1000);
+      });
     }
   }
 }
-function createProject(){
+function createProject(initial={}){
   const schema={required:['name','site','budget_paise'],properties:{name:{type:'string'},site:{type:'string'},budget_paise:{type:'integer',minimum:0}}};
-  formDialog('New project',schema,{},'create_project',async body=>{
+  formDialog('New project',schema,initial,'create_project',async body=>{
     selectProject(await api('/projects',{method:'POST',body}));
     state.projects=await api('/projects');
     dialog.close();
@@ -1083,35 +1094,22 @@ function remoteSpeechAvailable(){
 }
 
 function voiceDialog({start=false, transcript='', auto=false}={}){
-  const examples=state.me.role==='worker'?[['Check in','Present'],...workerQuestions.slice(0,3)]:
-    (state.me.role==='engineer'?['Open plan approval','Go to home']:['Open approvals','Open providers','Create today’s report'])
-      .map(text=>[text,text]);
-  const deviceMic=window.SpeechRecognition||window.webkitSpeechRecognition;
-  const remoteMic=remoteSpeechAvailable();
-  showDialog(tr('Voice command'),'<p class="muted small" id="mic-status" role="status">'+(deviceMic?'Ask a question or say what you want to do.':
-    remoteMic?'Record one command. SonicAI sends the clip to Groq for transcription.':'Dictate into the field with Wispr Flow, or type your command.')+'</p>'+
-    '<form id="voice-form" class="form-grid"><label class="field">Transcript<textarea required name="text" maxlength="4000" placeholder="Open the equipment screen"></textarea></label>'+
-    '<div class="tags">'+examples.map(([label,query,symbol])=>tbtn(label,'data-example="'+esc(query)+'"',symbol,'small')).join('')+'</div>'+
-    '<label class="field"><input type="checkbox" name="auto_submit">Run after dictation</label>'+
-    '<div class="actions"><button class="button primary" type="submit">Interpret</button>'+
-    (deviceMic?button('Start microphone','data-dictate','mic'):'')+
-    (remoteMic?button(deviceMic?'Use transcription service':'Record command','data-record-audio','mic'):'')+
-    '</div><p class="error" role="alert"></p></form><div id="proposals" aria-live="polite"></div>');
+  showDialog(tr('Voice command'),'<form id="voice-form" class="voice-form-controls">'+
+    '<p class="muted small" id="mic-status" role="status">'+esc(tr('Speak now'))+'</p>'+
+    '<textarea class="speech-status" required name="text" aria-label="Transcript" tabindex="-1" maxlength="4000"></textarea>'+
+    '<p id="heard-text" class="voice-reply"></p><p class="error" role="alert"></p>'+
+    '<button type="submit" hidden tabindex="-1" aria-label="Submit voice command"></button>'+
+    micButton('inline','data-voice-toggle')+'</form><div id="proposals" aria-live="polite"></div>',{voiceOnly:true});
   const form=dialog.querySelector('form');
   form.elements.text.value=transcript;
-  form.elements.auto_submit.checked=state.autoVoice??start;
-  form.elements.auto_submit.addEventListener('change',()=>{
-    state.autoVoice=form.elements.auto_submit.checked;
-    form.elements.text.focus();
-  });
   let dictationTimer;
   form.elements.text.addEventListener('input',()=>{
     clearTimeout(dictationTimer);
-    if(form.elements.auto_submit.checked&&form.elements.text.value.trim()){
+    if(form.elements.text.value.trim()){
       dictationTimer=setTimeout(()=>{
-        if(form.isConnected&&dialog.open&&form.elements.auto_submit.checked&&!form.querySelector('button[type=submit]').disabled)
+        if(form.isConnected&&dialog.open&&!form.querySelector('button[type=submit]').disabled)
           form.requestSubmit();
-      },1350);
+      },1000);
     }
   });
   form.addEventListener('submit',async e=>{
@@ -1119,20 +1117,28 @@ function voiceDialog({start=false, transcript='', auto=false}={}){
     clearTimeout(dictationTimer);
     await withForm(form,async()=>{
       const text=form.elements.text.value.trim();
+      form.querySelector('#heard-text').textContent=text;
       if(await runVoiceInstruction(text))return;
+      const aid=state.tab==='help'&&document.querySelector('#aid-form');
+      if(aid&&/bleeding|unresponsive|unconscious|not breathing|injur(?:ed|y)|wound|खून|चोट|ರಕ್ತ|ಗಾಯ|இரத்தம்|காயம்|రక్తం|గాయం/iu.test(text)){
+        dialog.close();
+        aid.elements.description.value=text;
+        aid.requestSubmit();
+        return;
+      }
       updateVoiceStatus(form,'Finding your answer…');
       let result;
       try{result=await interpretVoice(text);}
       catch(error){
-        updateVoiceStatus(form,'Ask a question or say what you want to do.');
+        updateVoiceStatus(form,'Speak now');
         if(error.status!==502&&error.status!==503)throw error;
-        const message='Try a short question or choose a button below.';
+        const message='Try a short question or command.';
         speakReply(message);
         throw new Error(tr(message));
       }
       const resultBox=dialog.querySelector('#proposals');
       if(!form.isConnected||!dialog.open||!resultBox)return;
-      updateVoiceStatus(form,'Ask a question or say what you want to do.');
+      updateVoiceStatus(form,'Speak now');
       if(result.intents.length===1&&result.intents[0].kind==='navigate'){
         dialog.close();
         await openVoiceAnswer(result.intents[0],result.reply);
@@ -1159,39 +1165,24 @@ function voiceDialog({start=false, transcript='', auto=false}={}){
           start_roadmap_request:()=>state.project?openCommand('request_engineering_roadmap'):go('projects'),
           start_roadmap_submission:()=>go('roadmap'),
           open_wispr_flow:wisprDialog,
+          search_wispr_meetings:()=>wisprDialog(intent.data.query),
+          create_project:()=>createProject(intent.data),
+          set_language:()=>editProfile(intent.data),
+          update_profile:()=>editProfile(intent.data),
         }[intent.kind];
         if(route){dialog.close();await route();return;}
+        if(state.project&&state.catalog[intent.kind]){
+          openCommand(intent.kind,intent.data,true);
+          speakReply('Review the action before confirming.');
+          return;
+        }
       }
-      if(!result.intents.some(intent=>intent.kind==='navigate'))speakReply(result.reply);
-      resultBox.innerHTML='<p class="voice-reply">'+esc(result.reply)+'</p><div class="actions">'+
-        (result.reply?button('Listen','data-listen="'+esc(result.reply)+'"','audio','small'):'')+'</div>'+
-        result.intents.map((intent,index)=>{
-          const nav=intent.kind==='navigate';
-          const label=nav?tabs()[intent.data.screen]||cap(intent.data.screen):actionName(intent.kind);
-          return '<div class="proposal"><b>'+esc(label)+'</b>'+(nav?'':recordDetails(intent.data))+
-            '<div class="actions">'+button(nav?'Open screen':'Review','data-intent="'+index+'"','','small')+'</div></div>';
-        }).join('');
-      resultBox.onclick=e=>{
-        const trigger=e.target.closest('[data-intent]');
-        if(!trigger)return;
-        const intent=result.intents[Number(trigger.dataset.intent)];
-        if(intent.kind==='navigate'){dialog.close();void go(intent.data.screen)}
-        else if(intent.kind==='set_language'||intent.kind==='update_profile')editProfile(intent.data);
-        else if(intent.kind==='create_project')formDialog('New project',{required:['name','site','budget_paise'],properties:{name:{type:'string'},site:{type:'string'},budget_paise:{type:'integer',minimum:0}}},intent.data,'create_project',async body=>{
-          selectProject(await api('/projects',{method:'POST',body}));
-          state.projects=await api('/projects');
-          dialog.close();
-          await go('overview');
-        });
-        else openCommand(intent.kind,intent.data,true);
-      };
+      const reply=result.intents.length>1?'Please ask for one action at a time.':result.reply;
+      resultBox.textContent=tr(reply);
+      speakReply(reply);
     });
   });
-  if(start&&deviceMic)dictate();
-  else if(start&&remoteMic)void recordAudio(form.querySelector('[data-record-audio]')).catch(error=>{
-    form.querySelector('.error').textContent=tr(error.message);
-    form.elements.text.focus();
-  });
+  if(start)void toggleVoiceCapture(form.querySelector('[data-voice-toggle]'));
   else if(auto&&transcript)form.requestSubmit();
   else form.elements.text.focus();
 }
@@ -1200,16 +1191,22 @@ function audioRepliesEnabled(){
 }
 function speakReply(message){
   if(message&&audioRepliesEnabled()){
-    const remote=localStorage.getItem('sonic-spoken:'+state.me.id)==='yes';
-    void listen(tr(message),{localOnly:!remote}).catch(()=>{});
+    void listen(message).catch(error=>flash(error.message));
   }
 }
 let speechPlayback=0;
 let spokenAudio=null;
+let blockedReply=null;
+function announceSpeech(message){
+  document.body.classList.toggle('reply-playing',message==='Speaking reply…');
+  speechStatus.textContent=message?tr(message):'';
+}
 function stopSpeech(){
   speechPlayback++;
   window.speechSynthesis?.cancel();
   if(spokenAudio){spokenAudio.pause();spokenAudio=null;}
+  blockedReply=null;
+  announceSpeech('');
 }
 async function deviceVoices(synth){
   if(!synth)return [];
@@ -1225,31 +1222,64 @@ async function deviceVoices(synth){
     synth.addEventListener('voiceschanged',finish,{once:true});
   });
 }
-async function listen(text,{localOnly=false}={}){
+async function playSpeechAudio(text,request){
+  const allow_cloud=localStorage.getItem('sonic-spoken:'+state.me.id)==='yes';
+  const result=await api('/voice/speech',{method:'POST',body:{text,allow_cloud}});
+  if(request!==speechPlayback)return;
+  const audio=new Audio('data:'+result.media_type+';base64,'+result.audio_base64);
+  spokenAudio=audio;
+  audio.onplaying=()=>{if(spokenAudio===audio)announceSpeech('Speaking reply…');};
+  audio.onended=()=>{
+    if(spokenAudio!==audio)return;
+    spokenAudio=null;
+    announceSpeech('Spoken reply played.');
+  };
+  try{await audio.play();}
+  catch(error){
+    if(request!==speechPlayback)return;
+    announceSpeech('');
+    if(error.name==='NotAllowedError'){
+      blockedReply=audio;
+      throw new Error(tr('Tap the microphone to hear the reply.'));
+    }
+    spokenAudio=null;
+    throw new Error(tr('Speech playback is unavailable.'));
+  }
+}
+async function replayBlockedSpeech(){
+  if(!blockedReply)return false;
+  const audio=blockedReply;
+  blockedReply=null;
+  try{await audio.play();}
+  catch{if(spokenAudio===audio)spokenAudio=null;flash('Speech playback is unavailable.');}
+  return true;
+}
+async function listen(text){
   text=tr(text).slice(0,500);
   stopSpeech();
   const request=speechPlayback;
   const lang=uiLanguage().toLowerCase();
   const synth=window.speechSynthesis;
-  const voices=(await deviceVoices(synth)).filter(voice=>!localOnly||voice.localService);
+  const voices=(await deviceVoices(synth)).filter(voice=>voice.localService);
   if(request!==speechPlayback)return;
-  const voice=voices.find(x=>x.lang.toLowerCase()===lang&&x.localService)||
-    voices.find(x=>x.lang.toLowerCase()===lang)||
+  const voice=voices.find(x=>x.lang.toLowerCase()===lang)||
     voices.find(x=>x.lang.toLowerCase().startsWith(lang.slice(0,2)+'-'));
-  if(voice&&(voice.localService||!localOnly)){
+  if(voice){
     const phrase=new SpeechSynthesisUtterance(text);
     phrase.lang=uiLanguage();
     phrase.voice=voice;
+    phrase.onstart=()=>{if(request===speechPlayback)announceSpeech('Speaking reply…');};
+    phrase.onend=()=>{if(request===speechPlayback)announceSpeech('Spoken reply played.');};
+    phrase.onerror=()=>{
+      if(request===speechPlayback){
+        announceSpeech('');
+        void playSpeechAudio(text,request).catch(error=>flash(error.message));
+      }
+    };
     synth.speak(phrase);
     return;
   }
-  if(localOnly)throw new Error(tr('This device has no speech voice for the selected language.'));
-  const result=await api('/voice/speech',{method:'POST',body:{text}});
-  if(request!==speechPlayback)return;
-  const audio=new Audio('data:'+result.media_type+';base64,'+result.audio_base64);
-  spokenAudio=audio;
-  audio.onended=()=>{if(spokenAudio===audio)spokenAudio=null;};
-  await audio.play();
+  await playSpeechAudio(text,request);
 }
 let directCapture=null;
 let wakeCapture=null;
@@ -1259,25 +1289,48 @@ function updateVoiceStatus(form,message){
   const status=form.isConnected&&form.closest('dialog')?.querySelector('#mic-status');
   if(status)status.textContent=tr(message);
 }
-async function recordAudio(trigger){
-  if(voiceRecording?.recorder?.state==='recording'){
-    voiceRecording.recorder.stop();
-    return;
-  }
-  if(voiceRecording)return;
+const voiceField=form=>form.elements.text||form.elements.instruction;
+function micState(button,listening){
+  button.setAttribute('aria-pressed',String(listening));
+  button.querySelector('span').textContent=tr(listening?'Listening':'Speak');
+}
+function voiceCaptureError(form,error){
+  const message=tr(error.name==='NotAllowedError'?'Microphone permission is required.':error.message);
+  updateVoiceStatus(form,'Speak now');
+  const output=form.querySelector('.error');
+  if(output)output.textContent=message;
+  else flash(message);
+  voiceField(form).focus();
+}
+async function toggleVoiceCapture(trigger,form=trigger.closest('form')){
+  if(await replayBlockedSpeech())return;
+  const input=voiceField(form);
+  try{
+    if(directCapture){directCapture.stop();return;}
+    if(voiceRecording){
+      if(voiceRecording.recorder?.state==='recording')voiceRecording.recorder.stop();
+      return;
+    }
+    input.value='';
+    input.focus({preventScroll:true});
+    form.querySelector('.error')?.replaceChildren();
+    if(remoteSpeechAvailable())await recordAudio(trigger,form);
+    else if(window.SpeechRecognition||window.webkitSpeechRecognition)dictate(form,trigger);
+    else voiceCaptureError(form,new Error('Microphone input is unavailable. You can dictate with Wispr Flow into the text field.'));
+  }catch(error){voiceCaptureError(form,error);}
+}
+async function recordAudio(trigger,form){
   stopSpeech();
   stopWake();
-  if(directCapture)directCapture.abort();
-  const form=trigger.closest('form');
-  const input=form.elements.text||form.elements.instruction;
-  const label=trigger.textContent;
+  const input=voiceField(form);
+  const useWispr=state.me.microphone_provider==='wispr';
   trigger.disabled=true;
-  const capture={};
+  const capture={form};
   voiceRecording=capture;
   try{
     const stream=await navigator.mediaDevices.getUserMedia({audio:true});
     capture.stream=stream;
-    if(!form?.isConnected||!dialog.open||voiceRecording!==capture){stream.getTracks().forEach(track=>track.stop());return;}
+    if(!form.isConnected||voiceRecording!==capture){stream.getTracks().forEach(track=>track.stop());return;}
     const mime=['audio/webm','audio/mp4','audio/ogg'].find(type=>MediaRecorder.isTypeSupported(type));
     if(!mime)throw new Error('This browser does not provide a supported recording format.');
     const recorder=new MediaRecorder(stream,{mimeType:mime});
@@ -1286,33 +1339,35 @@ async function recordAudio(trigger){
     recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
     recorder.onstop=async()=>{
       clearTimeout(capture.timer);
+      capture.stopMonitoring?.();
       stream.getTracks().forEach(track=>track.stop());
-      if(voiceRecording!==capture||!form.isConnected||!dialog.open)return;
-      trigger.disabled=true;
-      trigger.textContent=tr('Transcribing…');
       try{
+        if(voiceRecording!==capture||!form.isConnected)return;
+        trigger.disabled=true;
+        micState(trigger,false);
+        updateVoiceStatus(form,'Transcribing…');
+        let recording=new Blob(chunks,{type:mime});
+        if(useWispr)recording=await recordingForWispr(recording);
+        if(voiceRecording!==capture||!form.isConnected)return;
         const response=await fetch('/voice/transcribe',{method:'POST',
-          headers:{Authorization:'Bearer '+state.token,'Content-Type':mime},body:new Blob(chunks,{type:mime})});
+          headers:{Authorization:'Bearer '+state.token,'Content-Type':recording.type},body:recording});
         const result=await response.json();
         if(!response.ok)throw new Error(result.detail||'Transcription failed.');
-        if(!form.isConnected||!dialog.open)return;
+        if(voiceRecording!==capture||!form.isConnected)return;
         input.value=result.text;
         form.requestSubmit();
       }catch(e){
-        if(form.isConnected){
-          updateVoiceStatus(form,'Ask a question or say what you want to do.');
-          const output=form.querySelector('.error');
-          if(output)output.textContent=tr(e.message);
-          else flash(e.message);
-        }
+        if(form.isConnected&&voiceRecording===capture)voiceCaptureError(form,e);
       }
-      finally{if(voiceRecording===capture)voiceRecording=null;trigger.disabled=false;trigger.textContent=label;}
+      finally{if(voiceRecording===capture)voiceRecording=null;trigger.disabled=false;micState(trigger,false);}
     };
     recorder.start();
     trigger.disabled=false;
-    trigger.textContent=tr('Finish recording');
+    micState(trigger,true);
     updateVoiceStatus(form,'Listening…');
-    capture.timer=setTimeout(()=>{if(recorder.state==='recording')recorder.stop();},12000);
+    const finish=()=>{if(recorder.state==='recording')recorder.stop();};
+    capture.timer=setTimeout(finish,12000);
+    try{capture.stopMonitoring=finishOnSilence(stream,finish);}catch{ /* The timer still stops recording. */ }
   }catch(e){
     capture.stream?.getTracks().forEach(track=>track.stop());
     if(voiceRecording===capture)voiceRecording=null;
@@ -1320,36 +1375,36 @@ async function recordAudio(trigger){
     throw e;
   }
 }
-function dictate(form=dialog.querySelector('#voice-form')){
+function dictate(form,button){
   const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!Recognition||!form||directCapture||voiceRecording)return;
-  const input=form.elements.text||form.elements.instruction;
-  const button=form.querySelector('[data-dictate],[data-form-mic]');
+  const input=voiceField(form);
   stopWake();
   stopSpeech();
   const recognizer=new Recognition();
+  recognizer.voiceForm=form;
   directCapture=recognizer;
   recognizer.lang=state.me.language;
-  if(button)button.disabled=true;
-  recognizer.onstart=()=>updateVoiceStatus(form,'Listening…');
+  recognizer.onstart=()=>{
+    micState(button,true);
+    const output=form.querySelector('.error');
+    if(output)output.textContent='';
+    updateVoiceStatus(form,'Listening…');
+  };
   recognizer.onresult=e=>{
-    if(!form.isConnected||!dialog.open)return;
+    if(!form.isConnected)return;
     input.value=e.results[0][0].transcript;
     form.requestSubmit();
   };
   const finish=()=>{
     if(directCapture===recognizer)directCapture=null;
-    if(button)button.disabled=false;
+    micState(button,false);
   };
   recognizer.onerror=event=>{
     if(!form.isConnected||event.error==='aborted')return;
     const message=event.error==='no-speech'?'I did not hear anything. Try speaking again.':
       'Microphone input is unavailable. You can dictate with Wispr Flow into the text field.';
-    updateVoiceStatus(form,'Ask a question or say what you want to do.');
-    const output=form.querySelector('.error');
-    if(output)output.textContent=tr(message);
-    else flash(message);
-    input.focus();
+    voiceCaptureError(form,new Error(message));
   };
   recognizer.onend=finish;
   try{recognizer.start();}catch(e){finish();throw e;}
@@ -1383,7 +1438,7 @@ function toggleWake(){
       const command=match?heard.slice(match[0].length).trim():heard;
       if(!command){flash('Listening for your command…');continue;}
       if(!match&&dialog.dataset.quickConfirm==='yes'){
-        const confirmation=voiceInstruction(command,uiLanguage());
+        const confirmation=voiceInstruction(command,uiLanguage(),{shortConfirmation:true});
         if(!['confirm','cancel'].includes(confirmation?.kind))continue;
       }
       wakeUntil=0;
@@ -1413,14 +1468,18 @@ function toggleWake(){
   catch(e){stopWake();throw e;}
 }
 dialog.addEventListener('close',()=>{
-  if(directCapture&&!dialog.open)directCapture.abort();
-  if(voiceRecording){
+  if(directCapture&&(!directCapture.voiceForm.isConnected||!dialog.open&&dialog.contains(directCapture.voiceForm)))directCapture.abort();
+  if(voiceRecording&&(!voiceRecording.form.isConnected||!dialog.open&&dialog.contains(voiceRecording.form))){
     const capture=voiceRecording;
     voiceRecording=null;
     clearTimeout(capture.timer);
+    capture.stopMonitoring?.();
     if(capture.recorder?.state==='recording')capture.recorder.stop();
     capture.stream?.getTracks().forEach(track=>track.stop());
   }
+});
+dialog.addEventListener('click',event=>{
+  if(event.target===dialog&&dialog.querySelector('#voice-form'))dialog.close();
 });
 async function changeLanguage(language){
   state.me=await api('/me',{method:'PATCH',body:{language}});
@@ -1495,7 +1554,6 @@ async function uiClick(event){
     }
     else if(d.sos!==undefined){stopWake();await go('help');success('First aid opened');}
     else if(d.aid)showAid(d.aid);
-    else if(d.aidMic!==undefined)dictateAid();
     else if(d.calendarDate){state.calendarDay=d.calendarDate;render();}
     else if(d.worker!==undefined){state.workerFilter=d.worker;render();}
     else if(d.account!==undefined){
@@ -1513,7 +1571,11 @@ async function uiClick(event){
       await wisprDialog();
       flash(result.revoked?'Wispr Flow disconnected.':'Local access removed. Review grants in Wispr Flow.');
     }
-    else if(d.voice!==undefined)voiceDialog({start:true});
+    else if(d.voice!==undefined){
+      if(await replayBlockedSpeech())return;
+      voiceDialog({start:true});
+    }
+    else if(d.voiceToggle!==undefined)await toggleVoiceCapture(el);
     else if(d.question){
       const seq=state.seq;
       el.disabled=true;
@@ -1523,8 +1585,6 @@ async function uiClick(event){
           await openVoiceAnswer(result.intents[0],result.reply);
       }finally{el.disabled=false;}
     }
-    else if(d.type!==undefined)voiceDialog();
-    else if(d.wake!==undefined)toggleWake();
     else if(d.provider){state.provider=d.provider;await load();}
     else if(d.editProfile!==undefined)editProfile();
     else if(d.register!==undefined)registerProfile();
@@ -1538,20 +1598,12 @@ async function uiClick(event){
       const rail=document.querySelector('#rail');
       el.setAttribute('aria-expanded',String(rail.classList.toggle('open')));
     }
-    else if(d.example!==undefined){
-      const form=dialog.querySelector('#voice-form');
-      form.elements.text.value=d.example;
-      form.requestSubmit();
-    }
-    else if(d.dictate!==undefined)dictate();
-    else if(d.formMic!==undefined)dictate(dialog.querySelector('#voice-inline'));
-    else if(d.recordAudio!==undefined)await recordAudio(el);
-    else if(d.listen!==undefined)await listen(d.listen);
     else if(d.audioReplies!==undefined){
       const enabled=!audioRepliesEnabled();
       localStorage.setItem('sonic-spoken:'+state.me.id,enabled?'yes':'no');
       render();
       if(enabled)await listen('Spoken replies are on.').catch(e=>flash(e.message));
+      else stopSpeech();
     }
     else if(d.shareLocation!==undefined)shareLocation();
     else if(d.startLocation!==undefined)startLocation();
@@ -1583,14 +1635,7 @@ document.addEventListener('submit',async e=>{
   if(form.id==='token-form'){e.preventDefault();await withForm(form,()=>signIn(form.elements.token.value.trim()));}
   if(form.id==='wispr-search'){
     e.preventDefault();
-    const output=form.querySelector('#wispr-results');
-    output.hidden=true;
-    output.textContent='';
-    await withForm(form,async()=>{
-      const result=await api('/integrations/wispr/meetings/search',{method:'POST',body:{query:form.elements.query.value.trim()}});
-      output.textContent=result.result||tr('No matching meetings.');
-      output.hidden=false;
-    });
+    await searchWisprMeetings(form);
   }
   if(form.id==='voice-inline'){
     e.preventDefault();

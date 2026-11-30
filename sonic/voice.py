@@ -1,7 +1,13 @@
+import base64
 import json
 import os
 import re
+import wave
 from datetime import datetime
+from io import BytesIO
+from pathlib import Path
+from subprocess import DEVNULL, SubprocessError, run
+from tempfile import TemporaryDirectory
 from unicodedata import normalize
 
 import httpx
@@ -38,6 +44,7 @@ LABELS = {
 
 LANGUAGES = ("en-IN", "hi-IN", "kn-IN", "ta-IN", "te-IN")
 LANGUAGE_NAMES = dict(zip(LANGUAGES, ("English", "हिन्दी", "ಕನ್ನಡ", "தமிழ்", "తెలుగు"), strict=True))
+SPEECH_VOICES = dict(zip(LANGUAGES, ("en", "hi", "kn", "ta", "te"), strict=True))
 AUDIO_TYPES = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "mp4", "audio/wav": "wav"}
 PRESENT_PHRASES = {
     "present", "i am present", "i'm present", "mark me present", "mark present", "mark my attendance", "mark attendance", "check in",
@@ -146,6 +153,10 @@ def construction_key():
     return os.environ.get("SONIC_CONSTRUCTION_GROQ_API_KEY") or os.environ.get("GROQ_API_KEY")
 
 
+def microphone_provider():
+    return "wispr" if os.environ.get("WISPR_FLOW_API_KEY") else "groq" if construction_key() else None
+
+
 def spoken_rupees(paise):
     rupees, fraction = divmod(paise, 100)
     remaining = rupees
@@ -164,6 +175,9 @@ def spoken_rupees(paise):
 
 
 def transcribe(audio, mime, language):
+    wispr_key = os.environ.get("WISPR_FLOW_API_KEY")
+    if wispr_key:
+        return transcribe_with_wispr(audio, mime, language, wispr_key)
     key = construction_key()
     if not key:
         raise HTTPException(503, "Microphone transcription is not configured")
@@ -179,6 +193,34 @@ def transcribe(audio, mime, language):
         return text[:4000]
     except (httpx.HTTPError, ValueError, KeyError, AttributeError) as exc:
         raise HTTPException(502, "Microphone transcription is unavailable") from exc
+
+
+def transcribe_with_wispr(audio, mime, language, key):
+    try:
+        if mime != "audio/wav":
+            raise ValueError("Expected WAV")
+        with wave.open(BytesIO(audio)) as wav:
+            if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) != (1, 2, 16_000):
+                raise ValueError("Expected 16 kHz mono PCM")
+            frames = wav.getnframes()
+            if not 0 < frames <= 240_000 or len(wav.readframes(frames)) != frames * 2:
+                raise ValueError("Invalid WAV duration")
+    except (wave.Error, EOFError, ValueError) as exc:
+        raise HTTPException(422, "Wispr Flow requires a short 16 kHz microphone recording.") from exc
+
+    try:
+        response = httpx.post("https://platform-api.wisprflow.ai/api/v1/dash/api",
+                              headers={"Authorization": f"Bearer {key}"},
+                              json={"audio": base64.b64encode(audio).decode("ascii"),
+                                    "language": [language.split("-")[0]],
+                                    "context": {"app": {"name": "SonicAI", "type": "ai"}}}, timeout=12)
+        response.raise_for_status()
+        text = response.json()["text"].strip()
+    except (httpx.HTTPError, ValueError, KeyError, AttributeError, TypeError) as exc:
+        raise HTTPException(502, "Wispr Flow transcription is unavailable.") from exc
+    if not text:
+        raise HTTPException(422, "No speech was detected")
+    return text[:4000]
 
 
 def screens(role, language):
@@ -250,6 +292,15 @@ def interpret(text, actor, context=None):
             return c.VoiceResult(reply="Review your daily report.", intents=[c.Intent(kind="request_report", data=draft)])
     if normalized in {"wispr flow", "open wispr flow", "open wispr flow mcp", "open notetaker"}:
         return c.VoiceResult(reply="Wispr Flow MCP", intents=[c.Intent(kind="open_wispr_flow", data={})])
+    meeting_search = re.fullmatch(
+        r"(?:search (?:wispr(?: flow)?|notetaker)(?: meetings)? for|search meetings for|"
+        r"मीटिंग खोजें|ಸಭೆಗಳನ್ನು ಹುಡುಕಿ|கூட்டங்களைத் தேடு|సమావేశాలను శోధించండి)\s+(.{1,120})",
+        clean.rstrip(".!?।"), flags=re.IGNORECASE,
+    )
+    if meeting_search:
+        return c.VoiceResult(reply="Searching Wispr Flow…", intents=[
+            c.Intent(kind="search_wispr_meetings", data={"query": meeting_search[1]}),
+        ])
     if normalized in {"leave project", "leave current project", "exit project"}:
         return c.VoiceResult(reply="Project workspace closed",
                              intents=[c.Intent(kind="leave_project", data={})])
@@ -341,16 +392,28 @@ def interpret(text, actor, context=None):
         raise HTTPException(502, "Voice provider returned an unusable response") from exc
 
 
-def synthesize(text, language):
-    key = os.environ.get("SARVAM_API_KEY")
-    if not key:
-        raise HTTPException(503, "Speech playback is not configured")
+def synthesize(text, language, *, allow_cloud=True):
+    key = os.environ.get("SARVAM_API_KEY") if allow_cloud else None
+    if key:
+        try:
+            response = httpx.post("https://api.sarvam.ai/text-to-speech",
+                                  headers={"api-subscription-key": key},
+                                  json={"text": text, "language_code": language,
+                                        "model": "bulbul:v3", "speaker": "shubh"}, timeout=8)
+            response.raise_for_status()
+            return response.json()["audios"][0]
+        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+            pass
+
     try:
-        response = httpx.post("https://api.sarvam.ai/text-to-speech",
-                              headers={"api-subscription-key": key},
-                              json={"text": text, "language_code": language,
-                                    "model": "bulbul:v3", "speaker": "shubh"}, timeout=20)
-        response.raise_for_status()
-        return response.json()["audios"][0]
-    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
-        raise HTTPException(502, "Speech playback unavailable") from exc
+        with TemporaryDirectory(prefix="sonic-speech-") as folder:
+            wav = Path(folder) / "reply.wav"
+            run(["espeak-ng", "-v", SPEECH_VOICES[language], "-b", "1", "-s", "148",
+                 "-w", str(wav), "--stdin"], input=text.encode("utf-8"),
+                stdout=DEVNULL, stderr=DEVNULL, check=True, timeout=5)
+            audio = wav.read_bytes()
+        if len(audio) <= 44 or not (audio.startswith(b"RIFF") and audio[8:12] == b"WAVE"):
+            raise ValueError("Invalid audio file")
+        return base64.b64encode(audio).decode("ascii")
+    except (OSError, SubprocessError, ValueError) as exc:
+        raise HTTPException(503, "Speech playback is unavailable.") from exc

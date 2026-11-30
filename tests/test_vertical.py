@@ -2,9 +2,11 @@ import json
 import os
 import tempfile
 import unittest
-from base64 import urlsafe_b64encode
+import wave
+from base64 import b64decode, urlsafe_b64encode
 from datetime import datetime, timedelta
 from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from unittest.mock import patch
@@ -177,6 +179,81 @@ class VerticalSlice(unittest.TestCase):
                                body={"text": "How much budget is left?"}).json()
             self.assertEqual(budget["reply"], "Uncommitted budget: 100 rupees")
             self.assertEqual(budget["intents"][0]["data"], {"screen": "budget", "balance_paise": 10000})
+
+    def test_wispr_recording_uses_official_transcription_api_before_interpretation(self):
+        clip = BytesIO()
+        with wave.open(clip, "wb") as audio:
+            audio.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+            audio.writeframes(b"\x40\x00" * 1600)
+        payload = clip.getvalue()
+        owner = {"Authorization": "Bearer " + self.users["owner"][1], "Content-Type": "audio/wav"}
+        upstream = httpx.Response(200, json={"text": "Tell me how much funding remains."}, request=httpx.Request(
+            "POST", "https://platform-api.wisprflow.ai/api/v1/dash/api"))
+        root = "/projects/" + self.call("POST", "/projects", "owner", 201, {
+            "name": "Speech pipeline", "site": "Test site", "budget_paise": 100000,
+        }).json()["id"]
+        with (patch.dict(os.environ, {"WISPR_FLOW_API_KEY": "mock-wispr", "GROQ_API_KEY": "mock-groq"}),
+              patch("sonic.voice.httpx.post", return_value=upstream) as call):
+            profile = self.call("GET", "/me", "owner").json()
+            self.assertEqual(profile["microphone_provider"], "wispr")
+            self.assertEqual(self.client.post("/voice/transcribe", headers=owner, content=b"bad").status_code, 422)
+            answer = self.client.post("/voice/transcribe", headers=owner, content=payload)
+            self.assertEqual(answer.status_code, 200, answer.text)
+            self.assertEqual(call.call_args.args, ("https://platform-api.wisprflow.ai/api/v1/dash/api",))
+            self.assertEqual(b64decode(call.call_args.kwargs["json"]["audio"]), payload)
+            self.assertEqual(call.call_args.kwargs["json"]["language"], ["kn"])
+            routed = self.call("POST", root + "/voice/interpret", "owner", body=answer.json()).json()
+            self.assertEqual(routed["intents"][0]["data"], {"screen": "budget", "balance_paise": 100000})
+            self.assertEqual(call.call_count, 1)
+        search = self.call("POST", "/voice/interpret", "owner",
+                           body={"text": "Search Wispr Flow meetings for site handover."}).json()
+        self.assertEqual(search["intents"], [{"kind": "search_wispr_meetings", "data": {"query": "site handover"}}])
+
+    def test_semantic_voice_routes_common_paraphrases_without_a_model(self):
+        project = self.call("POST", "/projects", "owner", 201, body={
+            "name": "Semantic intent", "site": "Test site", "budget_paise": 100000,
+        }).json()
+        root = "/projects/" + project["id"]
+        self.call("PUT", root + "/members/" + self.users["worker"][0], "owner", 204)
+        with patch.dict(os.environ, {"GROQ_API_KEY": "", "SONIC_CONSTRUCTION_GROQ_API_KEY": ""}):
+            for role, text, screen in (
+                ("owner", "Tell me how much funding remains.", "budget"),
+                ("owner", "कितना पैसा शेष है? बजट बताओ।", "budget"),
+                ("worker", "What is on my task list for this shift?", "today"),
+                ("worker", "என்ன உணவு கிடைக்கும்?", "food"),
+                ("worker", "ఈ రోజు అదనపు పని ఎంత?", "overtime"),
+            ):
+                with self.subTest(text=text):
+                    result = self.call("POST", root + "/voice/interpret", role, body={"text": text}).json()
+                    self.assertEqual(result["intents"][0]["data"]["screen"], screen)
+            self.call("POST", root + "/voice/interpret", "owner", 503,
+                      {"text": "Record how much we paid for lunch."})
+
+    def test_keyless_speech_uses_requested_language_and_bypasses_cloud(self):
+        texts = {
+            "en-IN": ("en", "Budget is ready."), "hi-IN": ("hi", "बजट तैयार है।"),
+            "kn-IN": ("kn", "ಬಜೆಟ್ ಸಿದ್ಧವಾಗಿದೆ."), "ta-IN": ("ta", "வரவுசெலவு தயாராக உள்ளது."),
+            "te-IN": ("te", "బడ్జెట్ సిద్ధంగా ఉంది."),
+        }
+
+        def play(args, *, input, **options):
+            self.assertEqual(args[args.index("-v") + 1], voice)
+            self.assertEqual(input.decode("utf-8"), text)
+            self.assertTrue(options["check"])
+            with wave.open(args[args.index("-w") + 1], "wb") as audio:
+                audio.setparams((1, 2, 22050, 0, "NONE", "not compressed"))
+                audio.writeframes(b"\x20\x00" * 200)
+
+        with (patch.dict(os.environ, {"SARVAM_API_KEY": "mock-sarvam"}),
+              patch("sonic.voice.run", side_effect=play), patch("sonic.voice.httpx.post") as cloud):
+            for locale, (voice, text) in texts.items():
+                self.call("PATCH", "/me", "owner", body={"language": locale})
+                result = self.call("POST", "/voice/speech", "owner", body={"text": text, "allow_cloud": False})
+                self.assertEqual(result.headers["cache-control"], "no-store")
+                self.assertEqual(result.json()["media_type"], "audio/wav")
+                with wave.open(BytesIO(b64decode(result.json()["audio_base64"]))) as audio:
+                    self.assertEqual(audio.getnframes(), 200)
+            cloud.assert_not_called()
 
     def test_budget_reply_uses_lakh_thousand_and_exact_paise(self):
         root = "/projects/" + self.call("POST", "/projects", "owner", 201, {
@@ -369,7 +446,7 @@ class VerticalSlice(unittest.TestCase):
         auth = {"Authorization": "Bearer " + result["token"]}
         response = self.client.post("/voice/transcribe", headers=auth, content=b"audio")
         self.assertEqual(response.status_code, 415)
-        with patch("sonic.api.construction_key", return_value="fake"), patch(
+        with patch("sonic.api.microphone_provider", return_value="groq"), patch(
             "sonic.api.transcribe", return_value="Open profile"
         ) as provider:
             response = self.client.post("/voice/transcribe", content=b"audio",
@@ -521,7 +598,7 @@ class VerticalSlice(unittest.TestCase):
         self.assertEqual(self.call("GET", root + "/screens/history", "engineer").json()["records"], [])
 
         with patch("sonic.api.interpret", return_value={"intents": [], "reply": "OK"}) as interpret:
-            self.call("POST", root + "/voice/interpret", "worker", body={"text": "Overtime?"})
+            self.call("POST", root + "/voice/interpret", "worker", body={"text": "Explain the overtime policy."})
             context = interpret.call_args.args[2]
             self.assertIn({"id": offer["id"], "kind": "offer_overtime", "day": day,
                            "minutes": 60, "status": "accepted"}, context)

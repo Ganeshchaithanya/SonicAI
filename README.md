@@ -6,7 +6,7 @@
 docker compose up --build
 ```
 
-Open **http://localhost:3000**. Compose serves the app itself, with three demo roles and a seeded construction project per browser. No `.env` file or provider keys are required. Choose **Switch role → Worker**, focus Transcript in the bottom voice control and dictate **Present** with Wispr Flow. Confirm the proposed check-in. Then try **What should I do today?**. Contractors can ask **What should we do tomorrow?** or **How much budget is left?** to get answers from project records without a language-model key.
+Open **http://localhost:3000**. Compose serves the app with three demo roles and a seeded project per browser. No `.env` file or provider keys are required. Choose **Switch role → Worker**, tap the microphone and say **Present**. Review the check-in, then use the same microphone control to say **Confirm**. Ask **What should I do today?**. Contractors can ask **What should we do tomorrow?** or **How much budget is left?** without a language-model key.
 
 See [the pitch deck](output/pdf/sonicai-hackathon-pitch.pdf) and [the timed demo run sheet](output/SUBMISSION.md).
 
@@ -18,7 +18,7 @@ The regular API at `/` serves the same frontend with bearer-token sign-in. The s
 
 The SOS command or button opens First Aid with India's emergency contact, general first-aid guidance by description or topic, and a local photo preview. Photos are neither uploaded nor used to assess injuries. The clinical first-aid service and image analysis are still pending. Equipment faults are recorded from the Machinery tab in Providers.
 
-Start with the bottom-center microphone or use **Type**. **Hey Sonic** opts into wake-phrase detection in compatible browsers with microphone permission while the workspace is open. Say “Hey Sonic, open approvals,” “Hey Sonic, start lunch,” or “Hey Sonic, activate SOS.” The transcript field accepts Wispr Flow desktop dictation. If browser speech recognition is unavailable and the construction Groq key is configured, the microphone dialog can record a short clip for [Groq speech transcription](https://console.groq.com/docs/api-reference).
+Tap the bottom-center microphone and speak. SonicAI submits the captured command and plays its reply automatically. Say **Enable hands-free** to opt into **Hey Sonic** detection in compatible browsers while the workspace is open. If the browser microphone is unavailable, the focused transcript field also accepts the Wispr Flow desktop shortcut. A browser can require microphone permission on first use.
 
 The worker’s Today screen has four quick questions for work, attendance, meals, and overtime. Tap a question or ask it with **Speak**. SonicAI opens the relevant screen and leaves the answer above it. **Listen again** repeats the reply using an available device voice or the configured speech service. Check-in, check-out, and lunch changes still require confirmation.
 
@@ -32,7 +32,7 @@ Under Providers, save a referenced and dated rate for a meal or item. Drafting f
 
 Try “Hey Sonic, open roadmap,” “leave current project,” “open project Kaveri Residences,” “create a new project,” “request roadmap,” or “publish staffing call.” Project changes still go through confirmation. Hands-free recognition depends on the browser. Typed or Wispr Flow transcripts can exercise these routes without audio.
 
-To dictate with Wispr Flow, open the bottom-center voice control, focus **Transcript**, and use the Wispr desktop shortcut. **Run after dictation** runs the transcript once input pauses. Try **Press Budget** or **Read screen**. Open **Use voice in this form** to say **Set title to Site plan** or **Confirm** for the current form. These commands use the same controls and validation as touch. Local device speech can read screen headings and statuses. In Profile, **Spoken replies** can enable the configured speech service for replies and confirmations. Without an available device voice or configured provider, replies remain visible.
+Try **Press Budget** or **Read screen**. Tap the microphone in an open form to say **Set title to Site plan** or **Confirm**. These commands use the same validation as touch. Use **Spoken replies** in Profile to change automatic playback.
 
 Budget shows committed versus approved funding and a category chart using the same ledger totals as the rest of the app. Provider meals and equipment rental commitments are included. Amounts use lakh and thousand wording in the selected language, including spoken budget replies. The ledger keeps exact paise values.
 
@@ -84,17 +84,17 @@ The live recommendation is a single-shift scenario based on the approved work re
 
 ## Voice
 
-Use Wispr Flow desktop dictation in the command field. The app sends the transcript to `POST /voice/interpret` or its project-scoped counterpart.
+Set `WISPR_FLOW_API_KEY` to enable embedded speech-to-text with the [Wispr Voice Interface API](https://api-docs.wisprflow.ai/rest_api). The microphone records a short clip and the browser prepares 16 kHz mono PCM before SonicAI sends it to Wispr. This key comes from the [Wispr developer platform](https://api-docs.wisprflow.ai/quickstart) and requires approved API access. If it is unset, SonicAI uses configured Groq transcription or compatible browser speech recognition. The transcript goes to the project voice route.
 
 `POST /onboarding/language` recognizes the five supported language names and returns an app locale. After authentication, `PATCH /me` can apply a reviewed language change. Exact screen labels work locally. Set `SONIC_CONSTRUCTION_GROQ_API_KEY` in the process environment to use semantic routing for multilingual or mixed-language transcripts. `GROQ_API_KEY` is a fallback for existing installations. `GROQ_MODEL` defaults to `openai/gpt-oss-20b`. The adapter uses [Groq strict JSON Schema](https://console.groq.com/docs/structured-outputs) with a single nonstreaming, tool-free request. Proposed commands go through separate deterministic validation and confirmation. The transcript stays in its original language during interpretation and is discarded by the API after the request. Keep any first-aid credentials separate for the future dedicated service.
 
-Set `SARVAM_API_KEY` for `POST /voice/speech`, which uses [Sarvam Bulbul REST](https://docs.sarvam.ai/api-reference/text-to-speech/convert) to synthesize text in the user's preferred language. Tests exercise Groq's request and response contract with mock data. Live account compatibility and speech quality need checking with configured credentials and a real device.
+Common read-only questions use multilingual concept embeddings to select attendance, meals, overtime, budget, or scheduling. SonicAI reads those answers from project records. Unmatched requests can use the configured Groq model and still go through the same permissions and confirmation rules. Spoken replies use a matching browser device voice or keyless server-side eSpeak NG in the Docker image. Set `SARVAM_API_KEY` to optionally synthesize replies with [Sarvam Bulbul](https://docs.sarvam.ai/api-reference/text-to-speech/convert) for users who enable the configured speech service.
 
 Use `POST /projects/{id}/voice/interpret` for project-aware commands. For semantic requests, this route sends Groq up to 20 role-visible record references and up to 30 project asset names, tags, locations, and statuses along with the transcript. The client confirms every proposed project command through the normal command endpoint.
 
 ### Wispr Flow MCP
 
-Open **Profile → Wispr Flow MCP → Manage connection** or say **Open Wispr Flow**. Select **Connect Wispr Flow → Continue to Wispr Flow**, sign in and review the account-wide read grant, then return and select **Check connection**. Use **Search meetings** to find relevant Notetaker content. Results are shown in the requesting browser. The meeting search uses the remote server at `https://api.wisprflow.ai/connect/mcp`. [Wispr Flow MCP authorization and access](https://docs.wisprflow.ai/articles/9551372685-connect-an-mcp-client-to-wispr-flow-remote-mcp-server)
+Open **Profile → Wispr Flow MCP → Manage connection** or say **Open Wispr Flow**. Select **Connect Wispr Flow → Continue to Wispr Flow**, sign in and review the account-wide read grant, then select **Check connection**. Say **Search Wispr meetings for site handover** to search Notetaker and hear the result count. Meeting details are shown in the requesting browser. The meeting search uses `https://api.wisprflow.ai/connect/mcp`. [Wispr Flow MCP authorization and access](https://docs.wisprflow.ai/articles/9551372685-connect-an-mcp-client-to-wispr-flow-remote-mcp-server)
 
 The integration uses OAuth with PKCE and works without a Groq or Wispr API key. A connection belongs to the signed-in SonicAI user and browser. Tokens stay in server memory for up to eight hours and connections reset on server restart. Use **Disconnect Wispr Flow** to remove the local session and request revocation. Run a single SonicAI server process for the current in-memory connection store.
 
