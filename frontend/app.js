@@ -12,7 +12,7 @@ const state = {token:'', me:null, demo:false, projects:[], project:null, tab:'ov
 const projectURL = (route) => '/projects/'+state.project.id+route;
 const uiLanguage = () => state.me?.language||state.entryLanguage||'en-IN';
 const tr = (s) => translate(uiLanguage(),s);
-const usesDesktopDictation = () => localStorage.getItem('sonic-voice-input')==='desktop';
+const usesDesktopDictation = () => localStorage.getItem('sonic-voice-input')!=='browser';
 const desktopDictationHint = 'Use your Wispr Flow shortcut. Your command sends when you finish.';
 const cash = (n) => money(n,state.me?.language);
 const dal = (s) => dateLabel(s,state.me?.language);

@@ -10,5 +10,6 @@ ortools>=9.14,<10
 pywhispercpp==1.5.1
 pillow>=11,<13
 onnxruntime>=1.23,<2
+onnx-asr==0.12.0
 sentencepiece>=0.2.1,<1
 tzdata
