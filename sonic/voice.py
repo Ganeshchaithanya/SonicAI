@@ -52,7 +52,7 @@ AUDIO_TYPES = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "mp4", "au
 PRESENT_PHRASES = {
     "present", "i am present", "i'm present", "mark me present", "mark present", "mark my attendance", "mark attendance", "check in",
     "उपस्थित", "मैं उपस्थित हूँ", "हाजिरी लगाओ", "ಹಾಜರು", "ನಾನು ಹಾಜರಿದ್ದೇನೆ", "ಹಾಜರಾತಿ ದಾಖಲಿಸಿ",
-    "வருகை", "நான் வந்துவிட்டேன்", "வருகையைப் பதிவு செய்", "హాజరు", "నేను వచ్చాను", "హాజరు నమోదు చేయండి",
+    "வருகை", "நான் வந்துவிட்டேன்", "வருகையைப் பதிவு செய்", "வருகையை பதிவு செய்", "హాజరు", "నేను వచ్చాను", "హాజరు నమోదు చేయండి",
 }
 WORKER_ACTIONS = {
     "check_in": PRESENT_PHRASES,
