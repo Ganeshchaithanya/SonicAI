@@ -12,7 +12,7 @@ from pathlib import Path
 from unicodedata import category, normalize
 
 from .voice_routing import CHANGE_REQUEST
-from .local_speech import decoder_lock, release_decoder
+from .local_speech import decoder_lock
 
 logger = logging.getLogger(__name__)
 BANK_PATH = Path(__file__).with_name("question_bank.tsv")
@@ -197,7 +197,6 @@ def semantic_scores(raw):
         return None
     try:
         folder = Path(configured)
-        release_decoder()
         distances = semantic_index(folder) @ vectors(folder, [raw])[0]
         return [(item, float(score)) for item, score in zip(examples(), distances, strict=True)]
     except (ImportError, RuntimeError, OSError, ValueError, TypeError) as error:
